@@ -1,4 +1,4 @@
-"""Writes feed.json: the newest Shorts of every channel in channels.json, scored as in the iPhone app."""
+"""Writes the four video lists (everyone and kids, in English and Arabic) from the channel lists next to this file."""
 import concurrent.futures, json, pathlib, re, sys, time, urllib.request
 import xml.etree.ElementTree as ET
 
@@ -16,11 +16,21 @@ prank pranks giveaway meme memes funny reaction drama viral fyp foryou roast exp
 celebrity lol trending crush tiktok
 """.split())
 BAIT = ["wait for it", "wait for the end", "won't believe", "won’t believe", "gone wrong", "watch till the end", "watch until the end", "get rich", "make money fast", "shocking", "only 1%", "paid content", "giveaway", "free money", "merch", "pre-order", "like and subscribe"]
+# Arabic words are compared without vowel marks, without "the" and "and" in front, and with one spelling of alef.
+HELPFUL |= set("""
+كيف لماذا ليه ليش ازاي شرح تعلم تعليم طريقه خطوات خطوه نصائح نصيحه سر اسرار تجربه تجارب علم علوم معلومه حقيقه حقائق
+فرق معني اصل تاريخ قصه حضاره فيزياء كيمياء رياضيات حل لغز برمجه تصميم رسم خط تصوير اضاءه وصفه صنع تمرين مقام عزف
+قاعده كلمه كلمات خطا اخطاء سبب اسباب فكره افكار زراعه اختراع هندسه
+""".split())
+JUNK |= set("مقلب ترند تريند مضحك ضحك ميمز فضيحه مشاهير".split())
+BAIT += ["لن تصدق", "مش هتصدق", "صادم", "قبل الحذف", "شاهد للنهاية", "اربح", "خصم", "اشترك الآن"]
 TRUSTED = 12  # Hand-picked channels start a little ahead.
 
 
 def words(text):
-    return set(re.findall(r"[^\W_]+", text.lower()))
+    text = re.sub("[\u064b-\u0652\u0640]", "", text.lower()).translate(str.maketrans("أإآةى", "اااهي"))
+    found = set(re.findall(r"[^\W_]+", text))
+    return found | {re.sub("^(وال|بال|ال|و)", "", w) for w in found if re.match("[\u0621-\u064a]{4}", w)}
 
 
 def score(title, summary):
@@ -65,6 +75,25 @@ PROMOTION = re.compile(r"@|\b(instagram|tiktok|follow now|webinar|giveaway|sale|
                        r"now available|sheet music|printable|play set|calendar game|behind the scenes|parents?|patreon|free trial|download|our app|world app|ebay|check out|more info|amigurumi|crochet|youtube|japanese tv|(?:funny|our) kitty|makeup|quickbuild|kid says|arabic on|your arabic|screen time|ammiya|youth matinees)\b|💛|بالبيت|تابعوا|فعاليات", re.I)
 
 
+# The same for Arabic titles. A word may have "and", "the", "with" or "for" joined to its front.
+UNSAFE_AR = re.compile(r"\b(?:و|ف)?(?:ال|بال|لل|ب|ل)?(?:[يت]?قتل\w*|قاتل\w*|موت\w*|مات|ماتت|يموت|تموت|ميت\w*|وفاة|دم|دماء|سلاح|أسلحة|مسدس\w*|بندقية|قنبلة|قنابل|"
+                       r"انفجار\w*|حرب|حروب|حرام[يى]|جنس\w*|مخدر\w*|خمر|تدخين|سيجار\w*|سجائر|رعب|مرعب\w*|جن|جني|شيطان|شياطين|سحر أسود|عفريت|أشباح|شبح|حسد|عذاب|جهنم|انتحار|سرطان|"
+                       r"حب الأب|أغضبت|هالوين|غبي|أغبياء|كلور)\b")
+PROMOTION_AR = re.compile(r"تطبيق|اشترك|تابعوا|شاهدوا حلق|حلقات|خصم|رابط|كورس|البث المباشر|فعاليات|متوفر|حمّل|كواليس|واتس|طفلك|ابنك|أطفالكم|عندكم|بالبيت|فصحى|منهج|الترم|امتحان|مراجعة")
+NOT_A_TITLE = re.compile(r"البث المباشر|كورس|خصم|واتس|اكتب \W?عود|فعاليات|ختام اصنع|^\W*[\d٠-٩]+ \w+،? [\d٠-٩]{4}\W*$")
+
+
+def suits_arabic(video):
+    """Arabic lists only take videos with a real Arabic title. Hashtags don't count."""
+    title = re.sub(r"#\w+", "", video["title"])
+    return bool(re.search("[\u0621-\u064a]{2}", title)) and not NOT_A_TITLE.search(title)
+
+
+def suits_arabic_kids(video):
+    title = tidy(video["title"])
+    return suits_kids(video) and suits_arabic({"title": title}) and not (UNSAFE_AR.search(re.sub("[\u064b-\u0652]", "", video["title"])) or PROMOTION_AR.search(title))
+
+
 def suits_kids(video):
     title = video["title"]
     return not (UNSAFE.search(title) or re.search(r"#ad\b|#sponsor|^ad\b", title, re.I) or PROMOTION.search(tidy(title)))
@@ -87,25 +116,34 @@ def write(name, videos):
     (here.parent / name).write_text(json.dumps({"videos": videos}, ensure_ascii=False, separators=(",", ":")))
 
 
+def grow(list_name, suits, tidied):
+    """YouTube lists only each channel's 15 newest Shorts. Older ones are kept, so these collections grow."""
+    channels = json.loads((here / f"channels-{list_name}.json").read_text())
+    new = collect(channels)
+    if not new:
+        return False
+    file = here.parent / f"feed-{list_name}.json"
+    old = json.loads(file.read_text())["videos"] if file.exists() else []
+    known = {c["id"]: c for c in channels}
+    merged, count, titles = {}, {}, set()
+    for v in [v for v in new if suits(v)] + old:
+        if v["channel"] not in known or v["id"] in merged or not suits(v) or count.get(v["channel"], 0) >= 60:
+            continue
+        channel, title = known[v["channel"]], tidy(v["title"]) if tidied else v["title"]
+        if list_name.startswith("ar") and (v["channel"], title) in titles:
+            continue  # Some channels post the same story many times.
+        titles.add((v["channel"], title))
+        count[v["channel"]] = count.get(v["channel"], 0) + 1
+        merged[v["id"]] = {**v, "title": title, "topic": channel["topic"], "creator": channel["name"]}
+    write(file.name, list(merged.values()))
+    print(f"{file.name}: {len(merged)} videos, {sum(not suits(v) for v in new)} new ones left out")
+    return True
+
+
 if __name__ == "__main__":
     videos = collect(json.loads((here / "channels.json").read_text()))
     if videos:
         write("feed.json", videos)
-
-    channels = json.loads((here / "channels-kids.json").read_text())
-    kids = collect(channels)
-    if kids:
-        # YouTube lists only each channel's 15 newest Shorts. Older ones are kept, so the kids' collection grows.
-        file = here.parent / "feed-kids.json"
-        old = json.loads(file.read_text())["videos"] if file.exists() else []
-        topics = {c["id"]: c["topic"] for c in channels}
-        merged, count = {}, {}
-        for v in [v for v in kids if suits_kids(v)] + old:
-            if v["channel"] not in topics or v["id"] in merged or not suits_kids(v) or count.get(v["channel"], 0) >= 60:
-                continue
-            count[v["channel"]] = count.get(v["channel"], 0) + 1
-            merged[v["id"]] = {**v, "title": tidy(v["title"]), "topic": topics[v["channel"]]}
-        write("feed-kids.json", list(merged.values()))
-        print(f"{len(merged)} videos for kids, {sum(not suits_kids(v) for v in kids)} left out")
-    if not videos or not kids:
+    done = [grow("kids", suits_kids, True), grow("ar", suits_arabic, False), grow("ar-kids", suits_arabic_kids, True)]
+    if not videos or not all(done):
         sys.exit("Too few channels answered, so an old list stays.")
