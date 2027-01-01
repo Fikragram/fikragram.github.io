@@ -78,3 +78,4 @@ dialog{width:min(100vw,480px);max-width:none;max-height:75vh;margin:auto auto 0;
 dialog::backdrop{background:#000a}
 dialog p{margin:0 0 10px;line-height:1.4}dialog .dim{color:var(--dim);font-size:13px;overflow-wrap:anywhere}
 dialog a,dialog button{display:block;width:100%;padding:14px 0;font-size:17px;color:var(--accent);text-decoration:none;border-top:1px solid var(--line)}
+.pull{height:90px;display:grid;place-items:center;font-size:13px;color:var(--dim)}

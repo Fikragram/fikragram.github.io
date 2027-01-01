@@ -32,7 +32,7 @@ function el(tag, props = {}, ...children) {
 // ---------- What is remembered on this phone ----------
 const KEY = 'fikragram';
 const store = {
-  off: [], liked: [], hidden: [], watched: [], blocked: [], seen: [], saved: [],
+  off: [], liked: [], hidden: [], watched: [], blocked: [], seen: [], saved: [], shown: [],
   taste: { creators: {}, topics: {}, words: {} },
   autoplay: true, sound: true, captions: false, hideWatched: true, strictness: 'balanced',
 };
@@ -142,8 +142,11 @@ const current = () => now.list[now.index];
 const pagerVisible = () => tab === 'feed' || (tab in watching && watching[tab] !== null);
 
 function buildFeed() {
-  feed.list = order(all.filter(v => isOn(v.topic) && (!group || GROUP_OF[v.topic] === group) && v.score >= MINIMUM[store.strictness]
-    && !isRemoved(v) && affinity(v) > -30 && !(store.hideWatched && store.watched.includes(v.id))));
+  const wanted = all.filter(v => isOn(v.topic) && (!group || GROUP_OF[v.topic] === group) && v.score >= MINIMUM[store.strictness]
+    && !isRemoved(v) && affinity(v) > -30 && !(store.hideWatched && store.watched.includes(v.id)));
+  // Videos that were already on screen once go to the back, so every refresh opens with something else.
+  const shown = new Set(store.shown);
+  feed.list = [...order(wanted.filter(v => !shown.has(v.id))), ...order(wanted.filter(v => shown.has(v.id)))];
   feed.index = 0;
   feedStale = false;
 }
@@ -163,7 +166,19 @@ async function refreshFeed() {
 // ---------- The swipeable videos ----------
 const pager = $('pager');
 const stage = el('div', { id: 'stage' }, el('div', { id: 'player' }));
-pager.append(stage);
+// A strip above the first video. Pulling it into view refreshes. It scrolls with the page, because
+// touches that start on YouTube's player are never reported to this page.
+const pull = el('div', { className: 'pull', textContent: 'Pull down for new videos' });
+pager.append(pull, stage);
+const PULL = 90;
+const topOf = index => (now.mode === 'feed' ? PULL : 0) + index * pager.clientHeight;
+let pulled = false;
+function markShown() {
+  const video = current();
+  if (now.mode !== 'feed' || !video) return;
+  store.shown = [...store.shown.filter(id => id !== video.id), video.id].slice(-1500);
+  persist();
+}
 let rendered = 0;
 
 function show(view) {
@@ -173,9 +188,13 @@ function show(view) {
   loaded = null;
   pager.querySelectorAll('.card').forEach(c => c.remove());
   rendered = 0;
+  pulled = false;
+  pull.hidden = view.mode !== 'feed';
+  pull.textContent = 'Pull down for new videos';
   $('status').hidden = true;
   renderMore(view.index + 25);
   place();
+  markShown();
   drawBars();
   start();
 }
@@ -193,8 +212,8 @@ function renderMore(until) {
 function place() {
   if (!pager.clientHeight) return;
   placedHeight = pager.clientHeight;
-  stage.style.top = `${now.index * pager.clientHeight}px`;
-  pager.scrollTop = now.index * pager.clientHeight;
+  stage.style.top = `${topOf(now.index)}px`;
+  pager.scrollTop = topOf(now.index);
 }
 const smallPicture = v => `https://i.ytimg.com/vi/${v.id}/hqdefault.jpg`;
 function card(video) {
@@ -223,6 +242,7 @@ function goTo(index) {
   if (index === now.index) return;
   leaveCard();
   now.index = index;
+  markShown();
   note(`swiped to ${index + 1}`);
   if (index > rendered - 8 && rendered < now.list.length) renderMore(rendered + 25);
   drawBars();
@@ -233,11 +253,17 @@ pager.addEventListener('scroll', () => {
   const height = pager.clientHeight;
   // While Safari's bars slide in or out the height changes, and the position means nothing until place() has run.
   if (!height || height !== placedHeight) return;
-  const at = pager.scrollTop / height, next = Math.max(0, Math.round(at));
+  const at = (pager.scrollTop - topOf(0)) / height, next = Math.max(0, Math.round(at));
   // Load as soon as the next card covers most of the screen, without waiting for the swipe to come to rest.
   if (Math.abs(at - next) < 0.4) goTo(next);
   clearTimeout(settle);
-  settle = setTimeout(() => { if (pager.clientHeight === placedHeight) goTo(Math.max(0, Math.round(pager.scrollTop / placedHeight))); }, 90);
+  if (now.mode === 'feed' && pager.scrollTop < 25 && !pulled) { pulled = true; pull.textContent = 'Getting new videos…'; }
+  settle = setTimeout(() => {
+    if (pager.clientHeight !== placedHeight) return;
+    // Refresh once the finger is gone and the first video has slid back into place.
+    if (pulled) { if (pager.scrollTop > PULL - 8) { note('pulled to refresh'); refreshFeed(); } return; }
+    goTo(Math.max(0, Math.round((pager.scrollTop - topOf(0)) / placedHeight)));
+  }, 90);
 }, { passive: true });
 new ResizeObserver(place).observe(pager);
 
@@ -284,7 +310,7 @@ function start(tapped = false) {
   ourPause = false;
   if (loaded === video.id) { player.playVideo(); return; }
   stage.classList.remove('show');
-  stage.style.top = `${now.index * pager.clientHeight}px`;
+  stage.style.top = `${topOf(now.index)}px`;
   loaded = video.id;
   playing = false;
   fellBack = false;
@@ -530,6 +556,12 @@ $('gridScroll').addEventListener('scroll', e => {
   const box = e.currentTarget;
   if (queue.length && box.scrollTop + box.clientHeight * 2 > box.scrollHeight) moreExplore();
 }, { passive: true });
+let gridTouch = null;
+$('gridScroll').addEventListener('touchstart', e => { gridTouch = e.currentTarget.scrollTop <= 0 ? e.touches[0].clientY : null; }, { passive: true });
+$('gridScroll').addEventListener('touchend', e => {
+  if (gridTouch !== null && e.changedTouches[0].clientY - gridTouch > 110 && e.currentTarget.scrollTop <= 0) newMix();
+  gridTouch = null;
+}, { passive: true });
 // The tapped video, then more on the same topic, then everything else.
 function openFrom(name, video) {
   const others = (name === 'explore' ? explored : store.saved).filter(v => v.id !== video.id && !isRemoved(v));
@@ -643,8 +675,8 @@ document.addEventListener('visibilitychange', () => {
   note(document.hidden ? 'left' : 'came back');
   if (document.hidden) { leftAt = Date.now(); wasPlaying = playing && !ourPause && (!scrubber || Date.now() - scrubberAt < 1500); // The phone pauses videos itself just before this.
     pausePlayer(); saveNow(); return; }
-  // A quick look elsewhere keeps your place. After two minutes away, the feed starts fresh.
-  if (Date.now() - leftAt > 120000) { if (tab === 'feed') refreshFeed(); else { feedStale = true; if (wasPlaying) start(); } } else if (wasPlaying || !loaded) start();
+  // Every return brings new videos. Only a glance of a few seconds keeps your place.
+  if (Date.now() - leftAt > 10000) { if (tab === 'feed') refreshFeed(); else { feedStale = true; if (wasPlaying) start(); } } else if (wasPlaying || !loaded) start();
 });
 
 drawChips();
