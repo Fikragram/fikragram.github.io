@@ -60,7 +60,7 @@ def load(channel):
 # Kids mode is stricter: a video with any of these in its title is left out, even from a trusted channel.
 UNSAFE = re.compile(r"\b(kill\w*|dead|deadly|death|dies?|died|dying|murder\w*|blood\w*|guns?|weapons?|bombs?|nuclear|wars?|sex\w*|drugs?|"
                     r"alcohol\w*|wine|beer|smok\w+|vap\w+|outbreak|pandemic|\w*pox|virus\w*|cancer|disease|explo\w+|flames?|on fire|liquid nitrogen|"
-                    r"horror|terrifying|fart\w*|stupid|damn|hell|squid game)\b", re.I)
+                    r"horror|terrifying|fart\w*|stupid|damn|hell|squid game|dracula|vampires?)\b", re.I)
 PROMOTION = re.compile(r"@|\b(instagram|tiktok|follow now|webinar|giveaway|sale|subscribe|subscribers?|t-?shirts?|trailer|coming to meet|"
                        r"now available|sheet music|printable|play set|calendar game|behind the scenes|parents?|patreon|free trial|download|our app|world app|ebay|check out|more info|amigurumi|crochet|youtube|japanese tv|(?:funny|our) kitty|makeup|quickbuild|kid says|arabic on|your arabic|screen time|ammiya|youth matinees)\b|💛|بالبيت|تابعوا|فعاليات", re.I)
 

@@ -734,7 +734,7 @@ document.addEventListener('visibilitychange', () => {
   if (Date.now() - leftAt > 10000) { if (tab === 'feed') refreshFeed(); else { feedStale = true; if (wasPlaying) start(); } } else if (wasPlaying || !loaded) start();
 });
 
-if (KIDS) document.querySelector('meta[name=theme-color]').content = '#fff4d6';
+if (KIDS) { document.querySelector('meta[name=theme-color]').content = '#fff4d6'; $('savedTitle').textContent = 'Favourites'; }
 drawChips();
 download().then(() => {
   buildFeed();
