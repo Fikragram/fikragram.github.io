@@ -17,11 +17,11 @@ def about(cid, via):
     vs = [(e.findtext("yt:videoId", "", NS), e.findtext("a:title", "", NS), e.findtext("a:published", "", NS)[:10]) for e in es]
     views = sorted(int(e.find(".//m:statistics", NS).get("views")) for e in es if e.find(".//m:statistics", NS) is not None)
     return {"id": cid, "via": via, "name": es[0].findtext("a:author/a:name", "", NS) if es else "", "n": len(vs), "newest": max((d for *_, d in vs), default=""), "oldest": min((d for *_, d in vs), default=""),
-            "views": views[len(views)//2] if views else 0, "embed": sum(playable(v) for v, *_ in vs[:4]), "titles": [t for _, t, _ in vs[:6]]}
+            "views": views[len(views)//2] if views else 0, "embed": sum(playable(v) for v, *_ in vs[:4]), "titles": [t for _, t, _ in vs]}
 def one(line):
     handle, name = line.split("|")
     out = []
-    m = re.search(r'"(?:externalId|channelId)":"(UC[\w-]{22})"', get(f"https://www.youtube.com/@{handle}"))
+    m = re.search(r'"externalId":"(UC[\w-]{22})"', get(f"https://www.youtube.com/@{handle}"))
     if m: out.append(about(m[1], "@" + handle))
     if not out or not out[0]["n"]:
         s = get("https://www.youtube.com/results?sp=EgIQAg%3D%3D&search_query=" + urllib.parse.quote(name))
