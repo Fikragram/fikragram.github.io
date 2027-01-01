@@ -34,7 +34,7 @@ const KEY = 'fikragram';
 const store = {
   off: [], liked: [], hidden: [], watched: [], blocked: [], seen: [], saved: [],
   taste: { creators: {}, topics: {}, words: {} },
-  autoplay: true, captions: false, hideWatched: true, strictness: 'balanced',
+  autoplay: true, sound: true, captions: false, hideWatched: true, strictness: 'balanced',
 };
 try {
   Object.assign(store, JSON.parse(localStorage.getItem(KEY)) || {});
@@ -261,8 +261,8 @@ function dropRemoved() {
 }
 
 // ---------- YouTube's player ----------
-let player = null, ready = false, loaded = null, playing = false, ourPause = false;
-let wantSound = false, fellBack = false, refusals = 0, errors = 0;
+let cued = null, player = null, ready = false, loaded = null, playing = false, ourPause = false;
+let wantSound = store.sound, tapNeeded = store.sound, fellBack = false, refusals = 0, errors = 0;
 let askedAt = 0, startTimer = 0, showTimer = 0;
 
 function pausePlayer() {
@@ -273,6 +273,14 @@ function start(tapped = false) {
   const video = current();
   if (!video || !ready || !pagerVisible() || document.hidden) return;
   if (!store.autoplay && !tapped && loaded !== video.id) return;
+  // An iPhone only lets a website play sound after a tap. The first video waits for it, and the rest follow with sound.
+  if (tapNeeded && wantSound && !tapped) {
+    if (cued !== video.id) { cued = video.id; player.cueVideoById(video.id); note(`waiting for the first tap on ${video.id}`); }
+    pager.classList.add('waiting');
+    return;
+  }
+  tapNeeded = false;
+  pager.classList.remove('waiting');
   ourPause = false;
   if (loaded === video.id) { player.playVideo(); return; }
   stage.classList.remove('show');
@@ -282,7 +290,9 @@ function start(tapped = false) {
   fellBack = false;
   askedAt = Date.now();
   if (wantSound) player.unMute(); else player.mute();
-  player.loadVideoById(video.id);
+  // A video that is already lined up starts straight from the tap.
+  if (cued === video.id) { player.setVolume(100); player.playVideo(); } else player.loadVideoById(video.id);
+  cued = null;
   note(`load ${video.id} sound=${wantSound}`);
   clearTimeout(startTimer); clearTimeout(showTimer);
   startTimer = setTimeout(() => startSilently('after 3s'), 3000);
@@ -293,6 +303,8 @@ function start(tapped = false) {
 function startSilently(why) {
   if (playing || !loaded || ourPause) return;
   clearTimeout(startTimer);
+  // Still downloading is not a refusal. Give a slow connection more time.
+  if (player.getPlayerState() === 3) { startTimer = setTimeout(() => startSilently('after a long wait'), 3000); return; }
   note(`did not start ${wantSound ? 'with sound' : 'silently'}, ${why}`);
   if (!wantSound || fellBack) return;
   fellBack = true;
@@ -359,13 +371,16 @@ setInterval(() => {
   const length = player.getDuration();
   if (length > 1 && length - player.getCurrentTime() < 0.35) player.seekTo(0, true);
   // The viewer may use YouTube's own "tap to unmute" button. Remember that choice.
-  if (!player.isMuted() && (!wantSound || fellBack)) { wantSound = true; fellBack = false; note('unmuted in the player'); drawSound(); }
+  if (!player.isMuted() && (!wantSound || fellBack)) { wantSound = store.sound = true; fellBack = false; persist(); note('unmuted in the player'); drawSound(); }
 }, 200);
 
 function toggleSound() {
   if (!ready) return;
   wantSound = !(wantSound && !fellBack);
   fellBack = false;
+  store.sound = wantSound;
+  persist();
+  if (tapNeeded) { drawSound(); start(true); return; }
   if (wantSound) { player.unMute(); player.setVolume(100); if (loaded) player.playVideo(); } else player.mute();
   note(`tapped sound ${wantSound ? 'on' : 'off'}`);
   setTimeout(() => note(`after the tap: state=${player.getPlayerState()} muted=${player.isMuted()}`), 1200);
@@ -521,6 +536,7 @@ function openFrom(name, video) {
   const list = name === 'explore' ? [video, ...others.filter(v => v.topic === video.topic), ...others.filter(v => v.topic !== video.topic)] : [video, ...others];
   watching[name] = { mode: name, list, index: 0 };
   drawTab();
+  if (tapNeeded) start(true); // Opening it was the tap.
 }
 
 // ---------- Saved ----------
