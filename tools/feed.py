@@ -57,12 +57,54 @@ def load(channel):
     return found
 
 
-if __name__ == "__main__":
-    channels = json.loads((here / "channels.json").read_text())
+# Kids mode is stricter: a video with any of these in its title is left out, even from a trusted channel.
+UNSAFE = re.compile(r"\b(kill\w*|dead|deadly|death|dies?|died|dying|murder\w*|blood\w*|guns?|weapons?|bombs?|nuclear|wars?|sex\w*|drugs?|"
+                    r"alcohol\w*|wine|beer|smok\w+|vap\w+|outbreak|pandemic|\w*pox|virus\w*|cancer|disease|explo\w+|flames?|on fire|liquid nitrogen|"
+                    r"horror|terrifying|fart\w*|stupid|damn|hell|squid game)\b", re.I)
+PROMOTION = re.compile(r"@|#ad\b|#sponsor|^ad\b|\b(instagram|tiktok|follow now|webinar|giveaway|sale|subscribe|subscribers?|t-?shirts?|trailer|coming to meet|"
+                       r"now available|sheet music|printable|play set|calendar game|behind the scenes|parents?|patreon|free trial|download|our app|world app)\b", re.I)
+
+
+def suits_kids(video):
+    return not UNSAFE.search(video["title"]) and not PROMOTION.search(video["title"])
+
+
+def tidy(title):
+    """Shorter titles for children: no hashtags, and nothing after the first bar."""
+    return re.sub(r"\s+", " ", re.sub(r"#\w+", "", title).split(" | ")[0]).strip(" |-–") or title
+
+
+def collect(channels):
     with concurrent.futures.ThreadPoolExecutor(8) as pool:
         videos = [v for found in pool.map(load, channels) for v in found]
     reached = len({v["channel"] for v in videos})
     print(f"{len(videos)} videos from {reached} of {len(channels)} channels")
-    if reached < len(channels) / 2:
-        sys.exit("Too few channels answered, so the old list stays.")
-    (here.parent / "feed.json").write_text(json.dumps({"videos": videos}, ensure_ascii=False, separators=(",", ":")))
+    return videos if reached >= len(channels) / 2 else None
+
+
+def write(name, videos):
+    (here.parent / name).write_text(json.dumps({"videos": videos}, ensure_ascii=False, separators=(",", ":")))
+
+
+if __name__ == "__main__":
+    videos = collect(json.loads((here / "channels.json").read_text()))
+    if videos:
+        write("feed.json", videos)
+
+    channels = json.loads((here / "channels-kids.json").read_text())
+    kids = collect(channels)
+    if kids:
+        # YouTube lists only each channel's 15 newest Shorts. Older ones are kept, so the kids' collection grows.
+        file = here.parent / "feed-kids.json"
+        old = json.loads(file.read_text())["videos"] if file.exists() else []
+        topics = {c["id"]: c["topic"] for c in channels}
+        merged, count = {}, {}
+        for v in [v for v in kids if suits_kids(v)] + old:
+            if v["channel"] not in topics or v["id"] in merged or not suits_kids(v) or count.get(v["channel"], 0) >= 60:
+                continue
+            count[v["channel"]] = count.get(v["channel"], 0) + 1
+            merged[v["id"]] = {**v, "title": tidy(v["title"]), "topic": topics[v["channel"]]}
+        write("feed-kids.json", list(merged.values()))
+        print(f"{len(merged)} videos for kids, {sum(not suits_kids(v) for v in kids)} left out")
+    if not videos or not kids:
+        sys.exit("Too few channels answered, so an old list stays.")

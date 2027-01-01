@@ -3,6 +3,9 @@ on:
   schedule:
     - cron: "17 3,15 * * *"
   workflow_dispatch:
+  push:
+    branches: [kids-mode]
+    paths: [tools/**]
 permissions:
   contents: write
 concurrency:
@@ -18,5 +21,5 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add feed.json
+          git add feed.json feed-kids.json
           git diff --cached --quiet || { git commit -q -m "New videos"; git pull -q --rebase; git push -q; }
