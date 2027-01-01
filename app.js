@@ -34,7 +34,7 @@ const KEY = 'fikragram';
 const store = {
   off: [], liked: [], hidden: [], watched: [], blocked: [], seen: [], saved: [],
   taste: { creators: {}, topics: {}, words: {} },
-  autoplay: true, sound: true, faster: false, times: { fresh: [], ready: [] }, captions: false, hideWatched: true, strictness: 'balanced',
+  autoplay: true, sound: true, captions: false, hideWatched: true, strictness: 'balanced',
 };
 try {
   Object.assign(store, JSON.parse(localStorage.getItem(KEY)) || {});
@@ -162,8 +162,7 @@ async function refreshFeed() {
 
 // ---------- The swipeable videos ----------
 const pager = $('pager');
-let stage = el('div', { className: 'stage' }, el('div', { id: 'player' }));
-const cardsEnd = stage; // Cards always go before this.
+const stage = el('div', { id: 'stage' }, el('div', { id: 'player' }));
 pager.append(stage);
 let rendered = 0;
 
@@ -184,18 +183,17 @@ function show(view) {
 function renderMore(until) {
   const next = now.list.slice(rendered, until);
   pager.querySelector('.end')?.remove();
-  cardsEnd.before(...next.map(card));
+  stage.before(...next.map(card));
   rendered += next.length;
   if (rendered === now.list.length && now.mode === 'feed') {
     const button = el('button', { className: 'pill', textContent: 'Check for new videos', onclick: refreshFeed });
-    cardsEnd.before(el('section', { className: 'card end' }, now.list.length ? 'You’re caught up for now.' : 'Nothing here right now. Try more topics or a more relaxed filter in Settings.', button));
+    stage.before(el('section', { className: 'card end' }, now.list.length ? 'You’re caught up for now.' : 'Nothing here right now. Try more topics or a more relaxed filter in Settings.', button));
   }
 }
 function place() {
   if (!pager.clientHeight) return;
   placedHeight = pager.clientHeight;
   stage.style.top = `${now.index * pager.clientHeight}px`;
-  if (spare) spare.stage.style.top = `${(now.index + 1) * pager.clientHeight}px`;
   pager.scrollTop = now.index * pager.clientHeight;
 }
 const smallPicture = v => `https://i.ytimg.com/vi/${v.id}/hqdefault.jpg`;
@@ -265,8 +263,6 @@ function dropRemoved() {
 // ---------- YouTube's player ----------
 let cued = null, player = null, ready = false, loaded = null, playing = false, ourPause = false;
 let wantSound = store.sound, tapNeeded = store.sound, fellBack = false, refusals = 0, errors = 0;
-// Optional second player. It lines up the next video without playing it, so a swipe only has to press play.
-let spare = null, spareRefusals = 0, usedSpare = false;
 let askedAt = 0, startTimer = 0, showTimer = 0;
 
 function pausePlayer() {
@@ -288,8 +284,6 @@ function start(tapped = false) {
   ourPause = false;
   if (loaded === video.id) { player.playVideo(); return; }
   stage.classList.remove('show');
-  usedSpare = Boolean(spare?.ready && spare.id === video.id && cued !== video.id);
-  if (usedSpare) { swapPlayers(); cued = video.id; }
   stage.style.top = `${now.index * pager.clientHeight}px`;
   loaded = video.id;
   playing = false;
@@ -299,9 +293,9 @@ function start(tapped = false) {
   // A video that is already lined up starts straight from the tap.
   if (cued === video.id) { player.setVolume(100); player.playVideo(); } else player.loadVideoById(video.id);
   cued = null;
-  note(`${usedSpare ? 'play ready' : 'load'} ${video.id} sound=${wantSound}`);
+  note(`load ${video.id} sound=${wantSound}`);
   clearTimeout(startTimer); clearTimeout(showTimer);
-  startTimer = setTimeout(() => startSilently('no answer'), usedSpare && wantSound ? 1500 : 3000);
+  startTimer = setTimeout(() => startSilently('after 3s'), 3000);
   // If nothing works, show YouTube's own start button so it can be tapped.
   showTimer = setTimeout(() => { if (!playing && loaded === video.id) { note('showing the start button'); stage.classList.add('show'); } }, 6000);
 }
@@ -313,20 +307,6 @@ function startSilently(why) {
   if (player.getPlayerState() === 3) { startTimer = setTimeout(() => startSilently('after a long wait'), 3000); return; }
   note(`did not start ${wantSound ? 'with sound' : 'silently'}, ${why}`);
   if (!wantSound || fellBack) return;
-  if (usedSpare) {
-    // Only the player that was tapped is sure to have sound. Go back to it, and stop using the second one if this repeats.
-    usedSpare = false;
-    if (++spareRefusals >= 2) note('second player switched off: no sound');
-    const id = loaded;
-    swapPlayers();
-    cued = spare.id = null;
-    stage.style.top = `${now.index * pager.clientHeight}px`;
-    player.unMute();
-    player.loadVideoById(id);
-    note(`load ${id} in the first player`);
-    startTimer = setTimeout(() => startSilently('no answer'), 3000);
-    return;
-  }
   fellBack = true;
   // Trying and failing on every video would be worse than silence. After two refusals, wait for a tap.
   if (++refusals >= 2) { wantSound = false; refusals = 0; }
@@ -334,50 +314,38 @@ function startSilently(why) {
   player.playVideo();
   drawSound();
 }
-function makePlayer(host) {
-  const slot = { ready: false, player: null };
-  slot.player = new YT.Player(host, {
+window.onYouTubeIframeAPIReady = () => {
+  player = new YT.Player('player', {
     width: '100%', height: '100%',
     playerVars: { playsinline: 1, controls: 0, autoplay: 1, mute: 1, rel: 0, origin: location.origin },
     events: {
-      onReady() {
-        slot.ready = true;
-        if (spare && slot === spare) { note('second player ready'); if (playing) lineUpNext(); return; }
-        ready = true; note('player ready'); start();
-      },
-      onApiChange() { if (slot.player === player) applyCaptions(); },
+      onReady() { ready = true; note('player ready'); start(); },
+      onApiChange: applyCaptions,
       onStateChange(e) {
-        // The waiting player must never play by itself.
-        if (slot.player !== player) { if (e.data === 1) slot.player.pauseVideo(); return; }
         if (e.data === 3 && !playing) note(`buffering after ${Date.now() - askedAt}ms`);
         if (e.data === 1) {
           // A play request can land just after the viewer has moved on.
           if (ourPause || !pagerVisible() || !loaded) { ourPause = true; player.pauseVideo(); return; }
           if (!playing) {
-            const took = Date.now() - askedAt, kind = usedSpare ? 'ready' : 'fresh';
-            note(`playing after ${took}ms muted=${player.isMuted()} (${kind})`);
-            store.times[kind] = [...store.times[kind], took].slice(-20);
+            note(`playing after ${Date.now() - askedAt}ms muted=${player.isMuted()}`);
             const video = now.list.find(v => v.id === loaded);
             if (!store.watched.includes(loaded)) store.watched.push(loaded);
             if (video && !store.seen.includes(video.channel)) store.seen.push(video.channel);
             persist();
           }
           if (wantSound && !fellBack) refusals = 0;
-          if (usedSpare && wantSound) spareRefusals = 0;
           playing = true;
           errors = 0;
           clearTimeout(startTimer); clearTimeout(showTimer);
           hideScrubber();
           stage.classList.add('show');
           applyCaptions();
-          setTimeout(lineUpNext, 300);
         } else if (e.data === 2) {
           note(`paused at ${player.getCurrentTime().toFixed(1)}s${ourPause ? '' : ' by the viewer or the phone'}`);
           if (!ourPause && playing && !document.hidden) showScrubber();
         } else if (e.data === 0 && !ourPause) { player.seekTo(0, true); player.playVideo(); }
       },
       onError(e) {
-        if (slot.player !== player) { if (spare) spare.id = null; return; }
         note(`error ${e.data} on ${loaded}`);
         clearTimeout(startTimer); clearTimeout(showTimer);
         const text = cardAt(now.index)?.querySelector('b');
@@ -385,47 +353,10 @@ function makePlayer(host) {
         // One refusal means this video is blocked outside YouTube, so move on. Several in a row mean something else.
         if ([100, 101, 150].includes(e.data) && loaded && ++errors <= 3) { unplayable.add(loaded); whenStill(dropRemoved); }
       },
-      onAutoplayBlocked() { if (slot.player === player) startSilently('blocked by the browser'); },
+      onAutoplayBlocked() { startSilently('blocked by the browser'); },
     },
   });
-  return slot;
-}
-window.onYouTubeIframeAPIReady = () => {
-  player = makePlayer('player').player;
-  if (store.faster) addSpare();
 };
-function addSpare() {
-  if (spare || !player) return;
-  const box = el('div', { className: 'stage' }, el('div', { id: 'player2' }));
-  pager.append(box);
-  const slot = makePlayer('player2');
-  spare = Object.assign(slot, { stage: box, id: null });
-}
-// The two players trade places: the waiting one goes on screen, the other waits.
-function swapPlayers() {
-  const old = { player, stage };
-  old.stage.classList.remove('show');
-  player = spare.player;
-  stage = spare.stage;
-  spare = { player: old.player, stage: old.stage, ready: true, id: null };
-  spare.player.pauseVideo();
-}
-function lineUpNext() {
-  const next = now.list[now.index + 1];
-  if (!store.faster || !spare?.ready || spareRefusals >= 2 || !next || !playing || spare.id === next.id) return;
-  spare.id = next.id;
-  spare.stage.style.top = `${(now.index + 1) * pager.clientHeight}px`;
-  spare.player.cueVideoById(next.id);
-}
-// iPhone gives sound to a player that was set up during a tap, so use the first tap for the second player too.
-document.addEventListener('click', () => {
-  const next = now.list[now.index + 1];
-  if (!store.faster || !spare?.ready || spare.unlocked || !next) return;
-  spare.unlocked = true;
-  spare.id = next.id;
-  spare.player.unMute();
-  spare.player.cueVideoById(next.id);
-}, true);
 function applyCaptions() {
   try {
     if (!store.captions) { player.unloadModule('captions'); return; }
@@ -627,11 +558,6 @@ function drawSavedPage() {
 }
 
 // ---------- Settings ----------
-function startTimes() {
-  const middle = list => `${(list.slice().sort((a, b) => a - b)[Math.floor(list.length / 2)] / 1000).toFixed(1)} seconds`;
-  const { fresh, ready: early } = store.times;
-  return [fresh.length && `Normal start: ${middle(fresh)}.`, early.length && `Start when ready early: ${middle(early)}.`].filter(Boolean).join(' ');
-}
 function drawSettings() {
   const page = $('settings');
   const box = (...lines) => el('div', { className: 'box' }, ...lines);
@@ -666,10 +592,8 @@ function drawSettings() {
     heading('Your topics'), topics, foot(`Your feed comes from ${channels} hand-picked YouTube channels. At least one topic stays on.`),
     heading('What counts as useful'), box(el('label', {}, 'Usefulness filter', filter), reset),
     foot('Educational and creative videos score higher; clickbait scores lower. Scores come from the title and description, not from watching the video. “More like this” and “Not for me” change what comes next.'),
-    heading('Playing'), box(setting('Play as I swipe', 'autoplay'), setting('Get the next video ready', 'faster', () => { spareRefusals = 0; if (store.faster) addSpare(); }),
-      setting('Subtitles (CC)', 'captions', () => { if (ready) applyCaptions(); }),
+    heading('Playing'), box(setting('Play as I swipe', 'autoplay'), setting('Subtitles (CC)', 'captions', () => { if (ready) applyCaptions(); }),
       setting('Hide watched videos on refresh', 'hideWatched', () => { feedStale = true; })),
-    foot(`“Get the next video ready” is a test. If sound stops working, switch it off. ${startTimes()}`),
     heading('About'), box(report),
     foot('Videos haven’t been fact-checked. Health videos are general information, not medical advice. Your choices and saves stay on this phone. YouTube receives requests when videos load.'));
 }
