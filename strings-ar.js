@@ -9,7 +9,7 @@ window.ARABIC = {
   'Cooking': 'الطبخ', 'Money': 'المال والعمل', 'Health': 'الصحة', 'Everyday skills': 'مهارات يومية',
   '🐾 Animals': '🐾 الحيوانات', '🔬 Science': '🔬 العلوم', '🔢 Letters & numbers': '🔢 الحروف والأرقام', '🎨 Art': '🎨 الرسم', '📖 Stories': '📖 القصص', '🌍 Our world': '🌍 عالمنا', '💪 Body & feelings': '💪 الجسم والمشاعر', '🎵 Songs': '🎵 الأناشيد',
   // Tabs and bars
-  'Feed': 'الرئيسية', 'Explore': 'اكتشف', 'Saved': 'المحفوظات', 'Settings': 'الإعدادات', 'Watch': 'شاهد', 'Favourites': 'المفضلة', 'Grown-ups': 'للكبار',
+  'Feed': 'الرئيسية', 'Explore': 'اكتشف', 'Saved': 'المحفوظات', 'Settings': 'الإعدادات', 'Watch': 'شاهد', 'Favourites': 'المفضلة', 'Grown-ups': 'للأهل',
   'For you': 'لك', '🌈 All': '🌈 الكل', 'Surprise me': 'فاجئني', '🎁 Surprise me': '🎁 فاجئني',
   '✓ In your feed': '✓ ضمن مواضيعك', '+ Add to my feed': '+ أضف إلى مواضيعي',
   'Topics': 'المواضيع', 'Back': 'رجوع', 'Videos': 'الفيديوهات', 'Explore topics': 'مواضيع للاكتشاف',
@@ -27,7 +27,7 @@ window.ARABIC = {
   'Close': 'إغلاق', 'Cancel': 'إلغاء', 'Open on YouTube': 'افتح في يوتيوب', 'Useful {a}': 'درجة الفائدة {a}',
   'More like this': 'المزيد مثل هذا', 'Undo “More like this”': 'تراجع عن «المزيد مثل هذا»', 'Not for me': 'لا يناسبني', 'Hide this creator': 'أخفِ هذه القناة',
   'Turn subtitles off': 'أوقف الترجمة', 'Turn subtitles on': 'شغّل الترجمة',
-  'This part is for grown-ups': 'هذا القسم للكبار', 'Not quite. Try this one': 'ليس صحيحًا. جرّب هذا السؤال', 'What is {a} × {b}?': 'كم يساوي {a} × {b}؟',
+  'This part is for grown-ups': 'هذا القسم للأهل', 'Not quite. Try this one': 'ليس صحيحًا. جرّب هذا السؤال', 'What is {a} × {b}?': 'كم يساوي {a} × {b}؟',
   'This browser can’t remember the switch, so it can’t be used here.': 'هذا المتصفح لا يستطيع حفظ هذا الخيار، لذلك لا يمكن استخدامه هنا.',
   // Settings
   'Kids mode': 'وضع الأطفال', 'Turn this off to go back to English. Your English topics and saves are still there.': 'أوقف هذا الخيار للعودة إلى الإنجليزية. مواضيعك ومحفوظاتك الإنجليزية ما زالت هناك.',
