@@ -1,17 +1,21 @@
 'use strict';
 const $ = id => document.getElementById(id);
-// Kids mode is a separate world: its own videos, topics, saves and likes. A grown-up turns it on and off in Settings.
-const KIDS = (() => { try { return localStorage.getItem('fikragram-mode') === 'kids'; } catch { return false; } })();
+// Arabic and kids mode are separate worlds: each has its own videos, topics, saves and likes. Both are switches in Settings.
+const remembered = name => { try { return localStorage.getItem(name); } catch { return null; } };
+const KIDS = remembered('fikragram-mode') === 'kids', AR = remembered('fikragram-lang') === 'ar';
 document.documentElement.classList.toggle('kids', KIDS);
+if (AR) Object.assign(document.documentElement, { lang: 'ar', dir: 'rtl' });
+const t = (text, a, b) => ((AR && ARABIC[text]) || text).replace('{a}', a).replace('{b}', b);
 const TOPICS = KIDS ? {
   animals: { animals: '🐾 Animals' },
   science: { science: '🔬 Science' },
   learn: { learn: '🔢 Letters & numbers' },
   art: { art: '🎨 Art' },
+  ...(AR ? { stories: { stories: '📖 Stories' } } : {}),
   world: { world: '🌍 Our world' },
   body: { body: '💪 Body & feelings' },
   music: { music: '🎵 Songs' },
-  arabic: { arabic: '⭐ عربي' },
+  ...(AR ? {} : { arabic: { arabic: '⭐ عربي' } }),
 } : {
   world: { science: 'Science', space: 'Space', nature: 'Nature', history: 'History & culture', technology: 'Technology', coding: 'Coding & AI' },
   mind: { psychology: 'Psychology', thinking: 'Critical thinking', philosophy: 'Philosophy', maths: 'Maths & puzzles', languages: 'Languages' },
@@ -19,9 +23,9 @@ const TOPICS = KIDS ? {
   life: { cooking: 'Cooking', money: 'Money', health: 'Health', everyday: 'Everyday skills' },
 };
 const GROUPS = Object.keys(TOPICS);
-const TITLES = Object.assign({}, ...Object.values(TOPICS));
-const GROUP_OF = Object.fromEntries(GROUPS.flatMap(g => Object.keys(TOPICS[g]).map(t => [t, g])));
-const capital = name => name[0].toUpperCase() + name.slice(1);
+const TITLES = Object.fromEntries(Object.values(TOPICS).flatMap(Object.entries).map(([topic, title]) => [topic, t(title)]));
+const GROUP_OF = Object.fromEntries(GROUPS.flatMap(g => Object.keys(TOPICS[g]).map(topic => [topic, g])));
+const capital = name => t(name[0].toUpperCase() + name.slice(1));
 const groupTitle = name => (KIDS ? TITLES[name] : capital(name));
 const svg = d => `<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
 const ICON = {
@@ -43,9 +47,9 @@ function el(tag, props = {}, ...children) {
 }
 
 // ---------- What is remembered on this phone ----------
-const KEY = KIDS ? 'fikragram-kids' : 'fikragram';
+const KEY = `fikragram${AR ? '-ar' : ''}${KIDS ? '-kids' : ''}`;
 const store = {
-  off: KIDS ? ['arabic'] : [], liked: [], hidden: [], watched: [], blocked: [], seen: [], saved: [], shown: [],
+  off: KIDS && !AR ? ['arabic'] : [], liked: [], hidden: [], watched: [], blocked: [], seen: [], saved: [], shown: [],
   taste: { creators: {}, topics: {}, words: {} },
   autoplay: true, sound: true, captions: false, hideWatched: !KIDS, strictness: 'balanced',
 };
@@ -53,7 +57,7 @@ try {
   Object.assign(store, JSON.parse(localStorage.getItem(KEY)) || {});
   // The first test page kept only the topics, under another name.
   const old = localStorage.getItem('topicsOff');
-  if (!KIDS && old && !localStorage.getItem(KEY)) store.off = JSON.parse(old);
+  if (!KIDS && !AR && old && !localStorage.getItem(KEY)) store.off = JSON.parse(old);
 } catch {}
 let saveTimer = 0;
 function saveNow() {
@@ -94,8 +98,8 @@ note(`opened pinned=${pinned} ios=${(navigator.userAgent.match(/OS (\d+_\d+)/) |
 // ---------- Choosing what comes next (same rules as the iPhone app) ----------
 const passes = v => KIDS || v.score >= MINIMUM[store.strictness]; // Kids' channels and titles are checked before they get here.
 const MINIMUM = { relaxed: 35, balanced: 50, strict: 65 };
-const COMMON = new Set('this that with from your have what when shorts short video youtube about they will into'.split(' '));
-const keywords = v => new Set((v.title.toLowerCase().match(/[\p{L}\p{N}]+/gu) || []).filter(w => w.length >= 4 && !COMMON.has(w)));
+const COMMON = new Set('this that with from your have what when shorts short video youtube about they will into هذا هذه ذلك التي الذي كيف لماذا ماذا على إلى بعد قبل عندما الفيديو فيديو شورت'.split(' '));
+const keywords = v => new Set((v.title.toLowerCase().replace(/[\u064B-\u0652]/g, '').match(/[\p{L}\p{N}]+/gu) || []).filter(w => w.length >= 4 && !COMMON.has(w)));
 function learn(video, amount) {
   const add = (table, key) => {
     const value = Math.max(-5, Math.min(5, (table[key] || 0) + amount));
@@ -165,7 +169,7 @@ function buildFeed() {
   feedStale = false;
 }
 async function download() {
-  const reply = await fetch(KIDS ? 'feed-kids.json' : 'feed.json', { cache: 'no-cache' });
+  const reply = await fetch(`feed${AR ? '-ar' : ''}${KIDS ? '-kids' : ''}.json`, { cache: 'no-cache' });
   if (!reply.ok) throw new Error('feed');
   all = (await reply.json()).videos;
   fetchedAt = Date.now();
@@ -182,7 +186,7 @@ const pager = $('pager');
 const stage = el('div', { id: 'stage' }, el('div', { id: 'player' }));
 // A strip above the first video. Pulling it into view refreshes. It scrolls with the page, because
 // touches that start on YouTube's player are never reported to this page.
-const pull = el('div', { className: 'pull', textContent: 'Pull down for new videos' });
+const pull = el('div', { className: 'pull', textContent: t('Pull down for new videos') });
 pager.append(pull, stage);
 const PULL = 90;
 const topOf = index => (now.mode === 'feed' ? PULL : 0) + index * pager.clientHeight;
@@ -204,7 +208,7 @@ function show(view) {
   rendered = 0;
   pulled = false;
   pull.hidden = view.mode !== 'feed';
-  pull.textContent = 'Pull down for new videos';
+  pull.textContent = t('Pull down for new videos');
   $('status').hidden = true;
   renderMore(view.index + 25);
   place();
@@ -219,8 +223,8 @@ function renderMore(until) {
   stage.before(...next.map(card));
   rendered += next.length;
   if (rendered === now.list.length && now.mode === 'feed') {
-    const button = el('button', { className: 'pill', textContent: 'Check for new videos', onclick: refreshFeed });
-    stage.before(el('section', { className: 'card end' }, now.list.length ? 'You’re caught up for now.' : 'Nothing here right now. Try more topics or a more relaxed filter in Settings.', button));
+    const button = el('button', { className: 'pill', textContent: t('Check for new videos'), onclick: refreshFeed });
+    stage.before(el('section', { className: 'card end' }, now.list.length ? t('You’re caught up for now.') : t('Nothing here right now. Try more topics or a more relaxed filter in Settings.'), button));
   }
 }
 function place() {
@@ -237,15 +241,15 @@ function card(video) {
   img.src = `https://i.ytimg.com/vi/${video.id}/oar2.jpg`;
   const picture = el('div', { className: 'picture', onclick: () => { if (video === current()) start(true); } }, img, el('i', { innerHTML: ICON.play }));
   const button = (name, icon, label, onclick) => { const b = el('button', { className: name, innerHTML: icon, onclick }); b.setAttribute('aria-label', label); return b; };
-  const save = button('save', ICON.saved, 'Save video', () => { toggleSaved(video); drawSaved(); });
-  function drawSaved() { save.classList.toggle('marked', isSaved(video)); save.setAttribute('aria-label', isSaved(video) ? 'Remove from Saved' : 'Save video'); }
+  const save = button('save', ICON.saved, t('Save video'), () => { toggleSaved(video); drawSaved(); });
+  function drawSaved() { save.classList.toggle('marked', isSaved(video)); save.setAttribute('aria-label', isSaved(video) ? t('Remove from Saved') : t('Save video')); }
   drawSaved();
   const sound = button('sound', '', '', toggleSound);
   drawSoundButton(sound);
   return el('section', { className: 'card' + (store.autoplay ? '' : ' manual') }, picture,
     el('div', { className: 'row' },
-      el('button', { className: 'text', onclick: () => openDetails(video) }, el('b', { textContent: video.title }), el('span', { textContent: `${video.creator} · YouTube` })),
-      sound, ...(KIDS ? [] : [button('share', ICON.share, 'Share', () => share(video))]), save, button('more', ICON.more, 'Video options', () => openMenu(video))));
+      el('button', { className: 'text', onclick: () => openDetails(video) }, el('b', { textContent: video.title }), el('span', { textContent: `${video.creator} · ${t('YouTube')}` })),
+      sound, ...(KIDS ? [] : [button('share', ICON.share, t('Share'), () => share(video))]), save, button('more', ICON.more, t('Video options'), () => openMenu(video))));
 }
 const cardAt = index => pager.querySelectorAll('.card:not(.end)')[index];
 
@@ -271,7 +275,7 @@ pager.addEventListener('scroll', () => {
   // Load as soon as the next card covers most of the screen, without waiting for the swipe to come to rest.
   if (Math.abs(at - next) < 0.4) goTo(next);
   clearTimeout(settle);
-  if (now.mode === 'feed' && pager.scrollTop < 25 && !pulled) { pulled = true; pull.textContent = 'Getting new videos…'; }
+  if (now.mode === 'feed' && pager.scrollTop < 25 && !pulled) { pulled = true; pull.textContent = t('Getting new videos…'); }
   settle = setTimeout(() => {
     if (pager.clientHeight !== placedHeight) return;
     // Refresh once the finger is gone and the first video has slid back into place.
@@ -357,7 +361,7 @@ function startSilently(why) {
 window.onYouTubeIframeAPIReady = () => {
   player = new YT.Player('player', {
     width: '100%', height: '100%',
-    playerVars: { playsinline: 1, controls: 0, autoplay: 1, mute: 1, rel: 0, origin: location.origin },
+    playerVars: { playsinline: 1, controls: 0, autoplay: 1, mute: 1, rel: 0, origin: location.origin, ...(AR ? { hl: 'ar', cc_lang_pref: 'ar' } : {}) },
     events: {
       onReady() { ready = true; note('player ready'); start(); },
       onApiChange: applyCaptions,
@@ -389,7 +393,7 @@ window.onYouTubeIframeAPIReady = () => {
         note(`error ${e.data} on ${loaded}`);
         clearTimeout(startTimer); clearTimeout(showTimer);
         const text = cardAt(now.index)?.querySelector('b');
-        if (text) text.textContent = 'This video can’t play here. Swipe to the next one.';
+        if (text) text.textContent = t('This video can’t play here. Swipe to the next one.');
         // One refusal means this video is blocked outside YouTube, so move on. Several in a row mean something else.
         if ([100, 101, 150].includes(e.data) && loaded && ++errors <= 3) { unplayable.add(loaded); whenStill(dropRemoved); }
       },
@@ -402,7 +406,7 @@ function applyCaptions() {
     if (!store.captions) { player.unloadModule('captions'); return; }
     player.loadModule('captions');
     const tracks = player.getOption('captions', 'tracklist') || [];
-    if (tracks.length) player.setOption('captions', 'track', tracks[0]);
+    if (tracks.length) player.setOption('captions', 'track', (AR && tracks.find(track => track.languageCode?.startsWith('ar'))) || tracks[0]);
   } catch {}
 }
 setInterval(() => {
@@ -430,7 +434,7 @@ function drawSoundButton(button) {
   const on = wantSound && !fellBack;
   button.classList.toggle('on', on);
   button.innerHTML = on ? ICON.loud : ICON.quiet;
-  button.setAttribute('aria-label', on ? 'Turn sound off' : 'Turn sound on');
+  button.setAttribute('aria-label', on ? t('Turn sound off') : t('Turn sound on'));
 }
 function drawSound() { pager.querySelectorAll('.sound').forEach(drawSoundButton); }
 
@@ -443,11 +447,11 @@ function showScrubber() {
   const clock = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
   const length = player.getDuration(), time = el('span', { textContent: clock(player.getCurrentTime()) });
   const bar = el('input', { type: 'range', min: 0, max: Math.max(1, length), step: 0.1, value: player.getCurrentTime() });
-  bar.setAttribute('aria-label', 'Position');
+  bar.setAttribute('aria-label', t('Position'));
   bar.oninput = () => { time.textContent = clock(bar.value); };
   bar.onchange = () => { player.seekTo(Number(bar.value), true); ourPause = false; player.playVideo(); };
   const play = el('button', { innerHTML: ICON.play, onclick: () => { ourPause = false; player.playVideo(); } });
-  play.setAttribute('aria-label', 'Play');
+  play.setAttribute('aria-label', t('Play'));
   scrubber = el('div', { className: 'row scrub' }, play, time, bar, clock(length));
   scrubberAt = Date.now();
   row.hidden = true;
@@ -469,7 +473,7 @@ function chip(title, on, onclick) {
 function drawChips() {
   if (group && !onIn(group)) group = null;
   const pick = name => () => { group = name; refreshFeed(); };
-  $('chips').replaceChildren(...[null, ...GROUPS.filter(onIn)].map(name => chip(name ? groupTitle(name) : KIDS ? '🌈 All' : 'For you', name === group, pick(name))));
+  $('chips').replaceChildren(...[null, ...GROUPS.filter(onIn)].map(name => chip(name ? groupTitle(name) : KIDS ? t('🌈 All') : t('For you'), name === group, pick(name))));
 }
 function drawBars() {
   const watchingNow = pagerVisible() && tab !== 'feed';
@@ -486,7 +490,7 @@ $('back').onclick = goBack;
 $('addTopic').onclick = () => { setTopic(current().topic, true); feedStale = true; drawBars(); };
 function goBack() { leaveCard(); watching[tab] = null; drawTab(); }
 
-const TABS = KIDS ? { feed: 'Watch', explore: 'Explore', saved: 'Favourites', settings: 'Grown-ups' } : { feed: 'Feed', explore: 'Explore', saved: 'Saved', settings: 'Settings' };
+const TABS = KIDS ? { feed: t('Watch'), explore: t('Explore'), saved: t('Favourites'), settings: t('Grown-ups') } : { feed: t('Feed'), explore: t('Explore'), saved: t('Saved'), settings: t('Settings') };
 function drawTab() {
   $('tabs').replaceChildren(...Object.entries(TABS).map(([name, title]) => {
     const button = el('button', { innerHTML: ICON[name], onclick: () => openTab(name) }, title);
@@ -518,7 +522,7 @@ function openTab(name, allowed = false) {
   drawTab();
 }
 // A times table question with a keypad. Easy for a grown-up, hard for a young child.
-function askGrownUp(then, message = 'This part is for grown-ups') {
+function askGrownUp(then, message = t('This part is for grown-ups')) {
   const a = 6 + Math.floor(Math.random() * 4), b = 6 + Math.floor(Math.random() * 4);
   const answer = el('p', { className: 'answer', textContent: '_ _' });
   let typed = '';
@@ -527,16 +531,17 @@ function askGrownUp(then, message = 'This part is for grown-ups') {
     answer.textContent = typed.padEnd(2, '_').split('').join(' ');
     if (typed.length < 2) return;
     sheet.close();
-    if (Number(typed) === a * b) then(); else askGrownUp(then, 'Not quite. Try this one');
+    if (Number(typed) === a * b) then(); else askGrownUp(then, t('Not quite. Try this one'));
   };
   const keys = el('div', { className: 'keys' }, ...[1, 2, 3, 4, 5, 6, 7, 8, 9, 0].map(n => el('button', { textContent: n, onclick: () => press(String(n)) })));
-  sheet.replaceChildren(el('p', {}, el('b', { textContent: message })), el('p', { textContent: `What is ${a} × ${b}?` }), answer, keys,
-    el('button', { textContent: 'Cancel', onclick: () => sheet.close() }));
+  sheet.replaceChildren(el('p', {}, el('b', { textContent: message })), el('p', { textContent: t('What is {a} × {b}?', a, b) }), answer, keys,
+    el('button', { textContent: t('Cancel'), onclick: () => sheet.close() }));
   sheet.showModal();
 }
-function setKidsMode(on) {
+// Opens another world: 'fikragram-mode' is kids or all, and 'fikragram-lang' is ar or en.
+function switchTo(name, value) {
   saveNow();
-  try { localStorage.setItem('fikragram-mode', on ? 'kids' : 'all'); } catch { openSheet('This browser can’t remember the switch, so kids mode can’t be used here.', null, ['Close', () => {}]); return; }
+  try { localStorage.setItem(name, value); } catch { openSheet(t('This browser can’t remember the switch, so it can’t be used here.'), null, [t('Close'), () => {}]); return; }
   location.reload();
 }
 
@@ -545,17 +550,17 @@ let exploreTopic = null, explored = [], queue = [];
 function drawExploreChips() {
   const pick = topic => () => { exploreTopic = topic; drawExploreChips(); newMix(); };
   const strip = $('exploreChips'), at = strip.scrollLeft;
-  strip.replaceChildren(chip(KIDS ? '🎁 Surprise me' : 'Surprise me', !exploreTopic, pick(null)), ...Object.entries(TITLES).filter(([topic]) => !KIDS || isOn(topic)).map(([topic, title]) => chip(title, exploreTopic === topic, pick(topic))));
+  strip.replaceChildren(chip(KIDS ? t('🎁 Surprise me') : t('Surprise me'), !exploreTopic, pick(null)), ...Object.entries(TITLES).filter(([topic]) => !KIDS || isOn(topic)).map(([topic, title]) => chip(title, exploreTopic === topic, pick(topic))));
   strip.scrollLeft = at;
 }
 function newMix() {
   const channels = new Map(all.map(v => [v.channel, v.topic]));
-  const inTopic = topic => shuffled([...channels].filter(([, t]) => t === topic).map(([id]) => id));
+  const inTopic = topic => shuffled([...channels].filter(([, its]) => its === topic).map(([id]) => id));
   if (exploreTopic) queue = inTopic(exploreTopic);
   else {
-    const unseen = KIDS ? [] : shuffled([...channels].filter(([id, t]) => isOn(t) && !store.seen.includes(id)).map(([id]) => id));
+    const unseen = KIDS ? [] : shuffled([...channels].filter(([id, topic]) => isOn(topic) && !store.seen.includes(id)).map(([id]) => id));
     // One channel from each topic in turn, so no topic takes over.
-    const others = shuffled(Object.keys(TITLES).filter(t => isOn(t) === KIDS)).map(inTopic);
+    const others = shuffled(Object.keys(TITLES).filter(topic => isOn(topic) === KIDS)).map(inTopic);
     queue = [];
     while (others.some(list => list.length)) {
       for (const list of others) {
@@ -615,12 +620,12 @@ function toggleSaved(video) {
 }
 function drawSavedPage() {
   if (!store.saved.length) {
-    $('savedList').replaceChildren(el('div', { className: 'empty', innerHTML: ICON.saved + '<b>Keep a little inspiration</b>Save a video from your feed to find it here.' }));
+    $('savedList').replaceChildren(el('div', { className: 'empty', innerHTML: ICON.saved + `<b>${t('Keep a little inspiration')}</b>${t('Save a video from your feed to find it here.')}` }));
     return;
   }
   $('savedList').replaceChildren(el('div', { className: 'box' }, ...store.saved.map(video => {
     const remove = el('button', { className: 'marked', innerHTML: ICON.saved, onclick: () => { toggleSaved(video); drawSavedPage(); } });
-    remove.setAttribute('aria-label', 'Remove from Saved');
+    remove.setAttribute('aria-label', t('Remove from Saved'));
     return el('div', { className: 'item' }, el('button', { onclick: () => openFrom('saved', video) }, el('img', { alt: '', loading: 'lazy', src: smallPicture(video) }),
       el('div', { className: 'text' }, el('b', { textContent: video.title }), el('span', { textContent: video.creator }))), remove);
   })));
@@ -644,10 +649,10 @@ function drawSettings() {
     explored = [];
     exploreTopic = null;
   }))) : box(...GROUPS.map(name => {
-    const count = el('span'), draw = () => { count.textContent = `${onIn(name)} of ${Object.keys(TOPICS[name]).length} on`; };
+    const count = el('span'), draw = () => { count.textContent = t('{a} of {b} on', onIn(name), Object.keys(TOPICS[name]).length); };
     draw();
     return el('details', {}, el('summary', {}, el('div', {}, el('b', { textContent: capital(name) }), count)),
-      ...Object.entries(TOPICS[name]).map(([topic, title]) => check(title, isOn(topic), input => {
+      ...Object.keys(TOPICS[name]).map(topic => check(TITLES[topic], isOn(topic), input => {
         setTopic(topic, input.checked);
         input.checked = isOn(topic);
         feedStale = true;
@@ -657,30 +662,33 @@ function drawSettings() {
   const filter = el('select', { onchange: () => { store.strictness = filter.value; feedStale = true; persist(); } },
     ...Object.keys(MINIMUM).map(name => el('option', { value: name, textContent: capital(name), selected: name === store.strictness })));
   const channels = new Set(all.map(v => v.channel)).size;
-  const reset = el('button', { className: 'line red', textContent: 'Reset what it has learned', onclick: () => openSheet('Forget your likes, “Not for me” choices and hidden creators? Saved videos stay.', null,
-    ['Reset', () => { Object.assign(store, { liked: [], hidden: [], blocked: [], taste: { creators: {}, topics: {}, words: {} } }); feedStale = true; persist(); }], ['Cancel', () => {}]) });
-  const report = el('button', { className: 'line', textContent: 'Copy test report', onclick: async () => {
+  const reset = el('button', { className: 'line red', textContent: t('Reset what it has learned'), onclick: () => openSheet(t('Forget your likes, “Not for me” choices and hidden creators? Saved videos stay.'), null,
+    [t('Reset'), () => { Object.assign(store, { liked: [], hidden: [], blocked: [], taste: { creators: {}, topics: {}, words: {} } }); feedStale = true; persist(); }], [t('Cancel'), () => {}]) });
+  const report = el('button', { className: 'line', textContent: t('Copy test report'), onclick: async () => {
     const text = log.join('\n');
-    try { await navigator.clipboard.writeText(text); report.textContent = 'Copied'; } catch { openSheet('Test report', text, ['Close', () => {}]); }
+    try { await navigator.clipboard.writeText(text); report.textContent = t('Copied'); } catch { openSheet(t('Test report'), text, [t('Close'), () => {}]); }
   } });
-  const kidsSwitch = [heading('Kids mode'), box(check('Kids mode', KIDS, input => setKidsMode(input.checked)))];
+  // Each name is shown in both languages, so the way back can always be read.
+  const switches = [box(check(AR ? 'العربية · Arabic' : 'Arabic · العربية', AR, input => switchTo('fikragram-lang', input.checked ? 'ar' : 'en'))),
+    ...(AR ? [foot(t('Turn this off to go back to English. Your English topics and saves are still there.'))] : [foot('يحوّل القوائم والقنوات والفيديوهات إلى العربية. Turns the menus, channels and videos Arabic.')]),
+    box(check(t('Kids mode'), KIDS, input => switchTo('fikragram-mode', input.checked ? 'kids' : 'all')))];
   if (KIDS) {
-    page.replaceChildren(el('h1', { textContent: 'Grown-ups' }), ...kidsSwitch,
-      foot('Turn this off to go back to your own Fikragram. Your topics and saves are still there.'),
-      heading('Topics for your child'), topics, foot(`${all.length} videos from ${channels} children’s channels. Titles with unsuitable words and obvious adverts are left out, but nobody has watched every video, so look in now and then.`),
-      heading('Playing'), box(setting('Play as I swipe', 'autoplay'), setting('Subtitles (CC)', 'captions', () => { if (ready) applyCaptions(); }), reset),
-      foot('Videos play in YouTube’s player, and its logo can open YouTube. To keep your child in Fikragram, use Guided Access: iPhone Settings → Accessibility → Guided Access.'));
+    page.replaceChildren(el('h1', { textContent: t('Grown-ups') }), ...switches,
+      foot(t('Turn this off to go back to your own Fikragram. Your topics and saves are still there.')),
+      heading(t('Topics for your child')), topics, foot(t('{a} videos from {b} children’s channels. Titles with unsuitable words and obvious adverts are left out, but nobody has watched every video, so look in now and then.', all.length, channels)),
+      heading(t('Playing')), box(setting(t('Play as I swipe'), 'autoplay'), setting(t('Subtitles (CC)'), 'captions', () => { if (ready) applyCaptions(); }), reset),
+      foot(t('Videos play in YouTube’s player, and its logo can open YouTube. To keep your child in Fikragram, use Guided Access: iPhone Settings → Accessibility → Guided Access.')));
     return;
   }
-  page.replaceChildren(el('h1', { textContent: 'Settings' }), ...kidsSwitch,
-    foot('Learning videos made for children, with their own topics and favourites. Leaving kids mode takes a times table question.'),
-    heading('Your topics'), topics, foot(`Your feed comes from ${channels} hand-picked YouTube channels. At least one topic stays on.`),
-    heading('What counts as useful'), box(el('label', {}, 'Usefulness filter', filter), reset),
-    foot('Educational and creative videos score higher; clickbait scores lower. Scores come from the title and description, not from watching the video. “More like this” and “Not for me” change what comes next.'),
-    heading('Playing'), box(setting('Play as I swipe', 'autoplay'), setting('Subtitles (CC)', 'captions', () => { if (ready) applyCaptions(); }),
-      setting('Hide watched videos on refresh', 'hideWatched', () => { feedStale = true; })),
-    heading('About'), box(report),
-    foot('Videos haven’t been fact-checked. Health videos are general information, not medical advice. Your choices and saves stay on this phone. YouTube receives requests when videos load.'));
+  page.replaceChildren(el('h1', { textContent: t('Settings') }), ...switches,
+    foot(t('Learning videos made for children, with their own topics and favourites. Leaving kids mode takes a times table question.')),
+    heading(t('Your topics')), topics, foot(t('Your feed comes from {a} hand-picked YouTube channels. At least one topic stays on.', channels)),
+    heading(t('What counts as useful')), box(el('label', {}, t('Usefulness filter'), filter), reset),
+    foot(t('Educational and creative videos score higher; clickbait scores lower. Scores come from the title and description, not from watching the video. “More like this” and “Not for me” change what comes next.')),
+    heading(t('Playing')), box(setting(t('Play as I swipe'), 'autoplay'), setting(t('Subtitles (CC)'), 'captions', () => { if (ready) applyCaptions(); }),
+      setting(t('Hide watched videos on refresh'), 'hideWatched', () => { feedStale = true; })),
+    heading(t('About')), box(report),
+    foot(t('Videos haven’t been fact-checked. Health videos are general information, not medical advice. Your choices and saves stay on this phone. YouTube receives requests when videos load.')));
 }
 
 // ---------- Sheets ----------
@@ -697,22 +705,22 @@ function openSheet(title, text, ...actions) {
 sheet.onclick = e => { if (e.target === sheet && e.clientY < sheet.getBoundingClientRect().top) sheet.close(); };
 const watchURL = video => `https://www.youtube.com/watch?v=${video.id}`;
 function openDetails(video) {
-  if (KIDS) return openSheet(video.title, `${video.creator}\n${TITLES[video.topic]}`, ['Close', () => {}]);
-  openSheet(video.title, `${video.creator}\n${TITLES[video.topic]} · Useful ${video.score}${video.text ? `\n\n${video.text}` : ''}`, ['Open on YouTube', watchURL(video)], ['Close', () => {}]);
+  if (KIDS) return openSheet(video.title, `${video.creator}\n${TITLES[video.topic]}`, [t('Close'), () => {}]);
+  openSheet(video.title, `${video.creator}\n${TITLES[video.topic]} · ${t('Useful {a}', video.score)}${video.text ? `\n\n${video.text}` : ''}`, [t('Open on YouTube'), watchURL(video)], [t('Close'), () => {}]);
 }
 function openMenu(video) {
   const liked = store.liked.includes(video.id);
   openSheet(video.title, null,
-    [liked ? 'Undo “More like this”' : 'More like this', () => { learn(video, toggle(store.liked, video.id) ? 1 : -1); reorderUpcoming(); persist(); }],
-    [store.captions ? 'Turn subtitles off' : 'Turn subtitles on', () => { store.captions = !store.captions; applyCaptions(); persist(); }],
-    ['Not for me', () => {
+    [liked ? t('Undo “More like this”') : t('More like this'), () => { learn(video, toggle(store.liked, video.id) ? 1 : -1); reorderUpcoming(); persist(); }],
+    [store.captions ? t('Turn subtitles off') : t('Turn subtitles on'), () => { store.captions = !store.captions; applyCaptions(); persist(); }],
+    [t('Not for me'), () => {
       if (store.liked.includes(video.id)) { toggle(store.liked, video.id); learn(video, -1); }
       store.hidden.push(video.id);
       learn(video, -1);
       reorderUpcoming(); persist(); dropRemoved();
     }],
-    ...(KIDS ? [] : [['Hide this creator', () => { store.blocked.push(video.channel); persist(); dropRemoved(); }],
-      ['Open on YouTube', watchURL(video)]]), ['Cancel', () => {}]);
+    ...(KIDS ? [] : [[t('Hide this creator'), () => { store.blocked.push(video.channel); persist(); dropRemoved(); }],
+      [t('Open on YouTube'), watchURL(video)]]), [t('Cancel'), () => {}]);
 }
 // Only videos that are not on the page yet move, so nothing changes under the viewer.
 function reorderUpcoming() {
@@ -734,7 +742,12 @@ document.addEventListener('visibilitychange', () => {
   if (Date.now() - leftAt > 10000) { if (tab === 'feed') refreshFeed(); else { feedStale = true; if (wasPlaying) start(); } } else if (wasPlaying || !loaded) start();
 });
 
-if (KIDS) { document.querySelector('meta[name=theme-color]').content = '#fff4d6'; $('savedTitle').textContent = 'Favourites'; }
+if (KIDS) document.querySelector('meta[name=theme-color]').content = '#fff4d6';
+$('savedTitle').textContent = TABS.saved;
+if (AR) {
+  for (const id of ['status', 'inFeed', 'addTopic', 'gridEmpty']) $(id).textContent = t($(id).textContent);
+  for (const node of document.querySelectorAll('[aria-label]')) node.setAttribute('aria-label', t(node.getAttribute('aria-label')));
+}
 drawChips();
 download().then(() => {
   buildFeed();
@@ -742,4 +755,4 @@ download().then(() => {
   const api = el('script', { src: 'https://www.youtube.com/iframe_api' });
   api.onerror = () => note('YouTube player did not load');
   document.head.append(api);
-}).catch(() => { $('status').textContent = 'The videos didn’t load. Close this page and open it again.'; });
+}).catch(() => { $('status').textContent = t('The videos didn’t load. Close this page and open it again.'); });

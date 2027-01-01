@@ -3,9 +3,6 @@ on:
   schedule:
     - cron: "17 3,15 * * *"
   workflow_dispatch:
-  push:
-    branches: [arabic]
-    paths: [tools/**]
 permissions:
   contents: write
 concurrency:
