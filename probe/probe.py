@@ -23,8 +23,8 @@ def about(cid):
 qs = [l.split("|") for l in pathlib.Path(__file__).with_name("q.txt").read_text().split("\n") if "|" in l]
 def find(q):
     s = get("https://www.youtube.com/results?sp=EgIQAg%3D%3D&search_query=" + urllib.parse.quote(q[1]))
-    return [(c, q[0], q[1]) for c in list(dict.fromkeys(re.findall(r'"channelRenderer":\{"channelId":"(UC[\w-]{22})"', s)))[:7]]
-with cf.ThreadPoolExecutor(8) as p:
+    return [(c, q[0], q[1]) for c in list(dict.fromkeys(re.findall(r'"channelRenderer":\{"channelId":"(UC[\w-]{22})"', s)))[:14]]
+with cf.ThreadPoolExecutor(12) as p:
     seen = {}
     for found in p.map(find, qs):
         for c, t, q in found: seen.setdefault(c, (t, q))
