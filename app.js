@@ -192,6 +192,7 @@ function renderMore(until) {
 }
 function place() {
   if (!pager.clientHeight) return;
+  placedHeight = pager.clientHeight;
   stage.style.top = `${now.index * pager.clientHeight}px`;
   pager.scrollTop = now.index * pager.clientHeight;
 }
@@ -215,20 +216,28 @@ function card(video) {
 }
 const cardAt = index => pager.querySelectorAll('.card:not(.end)')[index];
 
-let settle = 0;
+let settle = 0, placedHeight = 0, movedAt = 0;
+// Taking cards away during a swipe would make it land on the wrong one.
+function whenStill(action) { if (Date.now() - movedAt < 120) setTimeout(() => whenStill(action), 60); else action(); }
+function goTo(index) {
+  if (index === now.index) return;
+  leaveCard();
+  now.index = index;
+  note(`swiped to ${index + 1}`);
+  if (index > rendered - 8 && rendered < now.list.length) renderMore(rendered + 25);
+  drawBars();
+  start();
+}
 pager.addEventListener('scroll', () => {
+  movedAt = Date.now();
+  const height = pager.clientHeight;
+  // While Safari's bars slide in or out the height changes, and the position means nothing until place() has run.
+  if (!height || height !== placedHeight) return;
+  const at = pager.scrollTop / height, next = Math.max(0, Math.round(at));
+  // Load as soon as the next card covers most of the screen, without waiting for the swipe to come to rest.
+  if (Math.abs(at - next) < 0.4) goTo(next);
   clearTimeout(settle);
-  settle = setTimeout(() => {
-    if (!pager.clientHeight) return;
-    const index = Math.max(0, Math.round(pager.scrollTop / pager.clientHeight));
-    if (index === now.index) return;
-    leaveCard();
-    now.index = index;
-    note(`swiped to ${index + 1}`);
-    if (index > rendered - 8 && rendered < now.list.length) renderMore(rendered + 25);
-    drawBars();
-    start();
-  }, 90);
+  settle = setTimeout(() => { if (pager.clientHeight === placedHeight) goTo(Math.max(0, Math.round(pager.scrollTop / placedHeight))); }, 90);
 }, { passive: true });
 new ResizeObserver(place).observe(pager);
 
@@ -276,20 +285,22 @@ function start(tapped = false) {
   player.loadVideoById(video.id);
   note(`load ${video.id} sound=${wantSound}`);
   clearTimeout(startTimer); clearTimeout(showTimer);
-  startTimer = setTimeout(() => {
-    if (playing || loaded !== video.id) return;
-    if (!wantSound) { note('did not start silently after 3s'); return; }
-    // iPhone refused to start with sound, so start silently instead of not at all.
-    note('did not start with sound after 3s, trying silent');
-    fellBack = true;
-    // Waiting 3 seconds on every video would be worse than silence. After two refusals, wait for a tap.
-    if (++refusals >= 2) { wantSound = false; refusals = 0; }
-    player.mute();
-    player.playVideo();
-    drawSound();
-  }, 3000);
+  startTimer = setTimeout(() => startSilently('after 3s'), 3000);
   // If nothing works, show YouTube's own start button so it can be tapped.
   showTimer = setTimeout(() => { if (!playing && loaded === video.id) { note('showing the start button'); stage.classList.add('show'); } }, 6000);
+}
+// iPhone may refuse to start with sound. Then start silently instead of not at all.
+function startSilently(why) {
+  if (playing || !loaded || ourPause) return;
+  clearTimeout(startTimer);
+  note(`did not start ${wantSound ? 'with sound' : 'silently'}, ${why}`);
+  if (!wantSound || fellBack) return;
+  fellBack = true;
+  // Trying and failing on every video would be worse than silence. After two refusals, wait for a tap.
+  if (++refusals >= 2) { wantSound = false; refusals = 0; }
+  player.mute();
+  player.playVideo();
+  drawSound();
 }
 window.onYouTubeIframeAPIReady = () => {
   player = new YT.Player('player', {
@@ -299,6 +310,7 @@ window.onYouTubeIframeAPIReady = () => {
       onReady() { ready = true; note('player ready'); start(); },
       onApiChange: applyCaptions,
       onStateChange(e) {
+        if (e.data === 3 && !playing) note(`buffering after ${Date.now() - askedAt}ms`);
         if (e.data === 1) {
           // A play request can land just after the viewer has moved on.
           if (ourPause || !pagerVisible() || !loaded) { ourPause = true; player.pauseVideo(); return; }
@@ -327,9 +339,9 @@ window.onYouTubeIframeAPIReady = () => {
         const text = cardAt(now.index)?.querySelector('b');
         if (text) text.textContent = 'This video can’t play here. Swipe to the next one.';
         // One refusal means this video is blocked outside YouTube, so move on. Several in a row mean something else.
-        if ([100, 101, 150].includes(e.data) && loaded && ++errors <= 3) { unplayable.add(loaded); dropRemoved(); }
+        if ([100, 101, 150].includes(e.data) && loaded && ++errors <= 3) { unplayable.add(loaded); whenStill(dropRemoved); }
       },
-      onAutoplayBlocked() { note('the browser blocked autoplay'); },
+      onAutoplayBlocked() { startSilently('blocked by the browser'); },
     },
   });
 };
