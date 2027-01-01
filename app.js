@@ -82,7 +82,6 @@ function toggle(list, value) {
 function setTopic(topic, on) {
   if (on === isOn(topic)) return;
   toggle(store.off, topic);
-  if (!GROUPS.some(onIn)) toggle(store.off, topic); // At least one topic stays on.
   persist();
 }
 
@@ -223,8 +222,10 @@ function renderMore(until) {
   stage.before(...next.map(card));
   rendered += next.length;
   if (rendered === now.list.length && now.mode === 'feed') {
-    const button = el('button', { className: 'pill', textContent: t('Check for new videos'), onclick: refreshFeed });
-    stage.before(el('section', { className: 'card end' }, now.list.length ? t('You’re caught up for now.') : t('Nothing here right now. Try more topics or a more relaxed filter in Settings.'), button));
+    const none = !GROUPS.some(onIn);
+    const button = none ? el('button', { className: 'pill', textContent: t('Choose topics'), onclick: () => openTab('settings') })
+      : el('button', { className: 'pill', textContent: t('Check for new videos'), onclick: refreshFeed });
+    stage.before(el('section', { className: 'card end' }, none ? t('No topics are on. Choose at least one to fill your feed.') : now.list.length ? t('You’re caught up for now.') : t('Nothing here right now. Try more topics or a more relaxed filter in Settings.'), button));
   }
 }
 function place() {
@@ -642,6 +643,7 @@ function drawSettings() {
     return el('label', {}, title, input);
   };
   const setting = (title, name, then = () => {}) => check(title, store[name], input => { store[name] = input.checked; persist(); then(); });
+  const counts = [];
   const topics = KIDS ? box(...Object.entries(TITLES).map(([topic, title]) => check(title, isOn(topic), input => {
     setTopic(topic, input.checked);
     input.checked = isOn(topic);
@@ -651,6 +653,7 @@ function drawSettings() {
   }))) : box(...GROUPS.map(name => {
     const count = el('span'), draw = () => { count.textContent = t('{a} of {b} on', onIn(name), Object.keys(TOPICS[name]).length); };
     draw();
+    counts.push(draw);
     return el('details', {}, el('summary', {}, el('div', {}, el('b', { textContent: capital(name) }), count)),
       ...Object.keys(TOPICS[name]).map(topic => check(TITLES[topic], isOn(topic), input => {
         setTopic(topic, input.checked);
@@ -659,6 +662,15 @@ function drawSettings() {
         draw();
       })));
   }));
+  const setAll = on => () => {
+    for (const topic of Object.keys(TITLES)) setTopic(topic, on);
+    for (const input of topics.querySelectorAll('input')) input.checked = on;
+    for (const draw of counts) draw();
+    feedStale = true;
+    explored = [];
+    exploreTopic = null;
+  };
+  const allOrNone = el('div', { className: 'both' }, el('button', { textContent: t('Select all'), onclick: setAll(true) }), el('button', { textContent: t('Clear all'), onclick: setAll(false) }));
   const filter = el('select', { onchange: () => { store.strictness = filter.value; feedStale = true; persist(); } },
     ...Object.keys(MINIMUM).map(name => el('option', { value: name, textContent: capital(name), selected: name === store.strictness })));
   const channels = new Set(all.map(v => v.channel)).size;
@@ -669,24 +681,24 @@ function drawSettings() {
     try { await navigator.clipboard.writeText(text); report.textContent = t('Copied'); } catch { openSheet(t('Test report'), text, [t('Close'), () => {}]); }
   } });
   // Each name is shown in both languages, so the way back can always be read.
-  const switches = [box(check(AR ? 'العربية · Arabic' : 'Arabic · العربية', AR, input => switchTo('fikragram-lang', input.checked ? 'ar' : 'en'))),
+  const switches = [heading(t('Language and kids mode')), box(check(AR ? 'العربية · Arabic' : 'Arabic · العربية', AR, input => switchTo('fikragram-lang', input.checked ? 'ar' : 'en'))),
     ...(AR ? [foot(t('Turn this off to go back to English. Your English topics and saves are still there.'))] : [foot('يحوّل القوائم والقنوات والفيديوهات إلى العربية. Turns the menus, channels and videos Arabic.')]),
     box(check(t('Kids mode'), KIDS, input => switchTo('fikragram-mode', input.checked ? 'kids' : 'all')))];
   if (KIDS) {
-    page.replaceChildren(el('h1', { textContent: t('Grown-ups') }), ...switches,
-      foot(t('Turn this off to go back to your own Fikragram. Your topics and saves are still there.')),
-      heading(t('Topics for your child')), topics, foot(t('{a} videos from {b} children’s channels. Titles with unsuitable words and obvious adverts are left out, but nobody has watched every video, so look in now and then.', all.length, channels)),
+    page.replaceChildren(el('h1', { textContent: t('Grown-ups') }),
+      heading(t('Topics for your child')), allOrNone, topics, foot(t('{a} videos from {b} children’s channels. Titles with unsuitable words and obvious adverts are left out, but nobody has watched every video, so look in now and then.', all.length, channels)),
       heading(t('Playing')), box(setting(t('Play as I swipe'), 'autoplay'), setting(t('Subtitles (CC)'), 'captions', () => { if (ready) applyCaptions(); }), reset),
-      foot(t('Videos play in YouTube’s player, and its logo can open YouTube. To keep your child in Fikragram, use Guided Access: iPhone Settings → Accessibility → Guided Access.')));
+      foot(t('Videos play in YouTube’s player, and its logo can open YouTube. To keep your child in Fikragram, use Guided Access: iPhone Settings → Accessibility → Guided Access.')),
+      ...switches, foot(t('Turn this off to go back to your own Fikragram. Your topics and saves are still there.')));
     return;
   }
-  page.replaceChildren(el('h1', { textContent: t('Settings') }), ...switches,
-    foot(t('Learning videos made for children, with their own topics and favourites. Leaving kids mode takes a times table question.')),
-    heading(t('Your topics')), topics, foot(t('Your feed comes from {a} hand-picked YouTube channels. At least one topic stays on.', channels)),
+  page.replaceChildren(el('h1', { textContent: t('Settings') }),
+    heading(t('Your topics')), allOrNone, topics, foot(t('Your feed comes from {a} hand-picked YouTube channels.', channels)),
     heading(t('What counts as useful')), box(el('label', {}, t('Usefulness filter'), filter), reset),
     foot(t('Educational and creative videos score higher; clickbait scores lower. Scores come from the title and description, not from watching the video. “More like this” and “Not for me” change what comes next.')),
     heading(t('Playing')), box(setting(t('Play as I swipe'), 'autoplay'), setting(t('Subtitles (CC)'), 'captions', () => { if (ready) applyCaptions(); }),
       setting(t('Hide watched videos on refresh'), 'hideWatched', () => { feedStale = true; })),
+    ...switches, foot(t('Learning videos made for children, with their own topics and favourites. Leaving kids mode takes a times table question.')),
     heading(t('About')), box(report),
     foot(t('Videos haven’t been fact-checked. Health videos are general information, not medical advice. Your choices and saves stay on this phone. YouTube receives requests when videos load.')));
 }
