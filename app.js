@@ -1,6 +1,18 @@
 'use strict';
 const $ = id => document.getElementById(id);
-const TOPICS = {
+// Kids mode is a separate world: its own videos, topics, saves and likes. A grown-up turns it on and off in Settings.
+const KIDS = (() => { try { return localStorage.getItem('fikragram-mode') === 'kids'; } catch { return false; } })();
+document.documentElement.classList.toggle('kids', KIDS);
+const TOPICS = KIDS ? {
+  animals: { animals: '🐾 Animals' },
+  science: { science: '🔬 Science' },
+  learn: { learn: '🔢 Letters & numbers' },
+  art: { art: '🎨 Art' },
+  world: { world: '🌍 Our world' },
+  body: { body: '💪 Body & feelings' },
+  music: { music: '🎵 Songs' },
+  arabic: { arabic: '⭐ عربي' },
+} : {
   world: { science: 'Science', space: 'Space', nature: 'Nature', history: 'History & culture', technology: 'Technology', coding: 'Coding & AI' },
   mind: { psychology: 'Psychology', thinking: 'Critical thinking', philosophy: 'Philosophy', maths: 'Maths & puzzles', languages: 'Languages' },
   create: { drawing: 'Drawing', photography: 'Photography', design: 'Design', making: 'Making', writing: 'Writing', music: 'Music' },
@@ -10,6 +22,7 @@ const GROUPS = Object.keys(TOPICS);
 const TITLES = Object.assign({}, ...Object.values(TOPICS));
 const GROUP_OF = Object.fromEntries(GROUPS.flatMap(g => Object.keys(TOPICS[g]).map(t => [t, g])));
 const capital = name => name[0].toUpperCase() + name.slice(1);
+const groupTitle = name => (KIDS ? TITLES[name] : capital(name));
 const svg = d => `<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
 const ICON = {
   feed: svg('<path d="M3 5h18v14H3zM10 9l5 3-5 3z"/>'),
@@ -30,17 +43,17 @@ function el(tag, props = {}, ...children) {
 }
 
 // ---------- What is remembered on this phone ----------
-const KEY = 'fikragram';
+const KEY = KIDS ? 'fikragram-kids' : 'fikragram';
 const store = {
-  off: [], liked: [], hidden: [], watched: [], blocked: [], seen: [], saved: [], shown: [],
+  off: KIDS ? ['arabic'] : [], liked: [], hidden: [], watched: [], blocked: [], seen: [], saved: [], shown: [],
   taste: { creators: {}, topics: {}, words: {} },
-  autoplay: true, sound: true, captions: false, hideWatched: true, strictness: 'balanced',
+  autoplay: true, sound: true, captions: false, hideWatched: !KIDS, strictness: 'balanced',
 };
 try {
   Object.assign(store, JSON.parse(localStorage.getItem(KEY)) || {});
   // The first test page kept only the topics, under another name.
   const old = localStorage.getItem('topicsOff');
-  if (old && !localStorage.getItem(KEY)) store.off = JSON.parse(old);
+  if (!KIDS && old && !localStorage.getItem(KEY)) store.off = JSON.parse(old);
 } catch {}
 let saveTimer = 0;
 function saveNow() {
@@ -79,6 +92,7 @@ const pinned = matchMedia('(display-mode: standalone)').matches || navigator.sta
 note(`opened pinned=${pinned} ios=${(navigator.userAgent.match(/OS (\d+_\d+)/) || [])[1] || '?'} safari=${(navigator.userAgent.match(/Version\/([\d.]+)/) || [])[1] || '?'}`);
 
 // ---------- Choosing what comes next (same rules as the iPhone app) ----------
+const passes = v => KIDS || v.score >= MINIMUM[store.strictness]; // Kids' channels and titles are checked before they get here.
 const MINIMUM = { relaxed: 35, balanced: 50, strict: 65 };
 const COMMON = new Set('this that with from your have what when shorts short video youtube about they will into'.split(' '));
 const keywords = v => new Set((v.title.toLowerCase().match(/[\p{L}\p{N}]+/gu) || []).filter(w => w.length >= 4 && !COMMON.has(w)));
@@ -142,7 +156,7 @@ const current = () => now.list[now.index];
 const pagerVisible = () => tab === 'feed' || (tab in watching && watching[tab] !== null);
 
 function buildFeed() {
-  const wanted = all.filter(v => isOn(v.topic) && (!group || GROUP_OF[v.topic] === group) && v.score >= MINIMUM[store.strictness]
+  const wanted = all.filter(v => isOn(v.topic) && (!group || GROUP_OF[v.topic] === group) && passes(v)
     && !isRemoved(v) && affinity(v) > -30 && !(store.hideWatched && store.watched.includes(v.id)));
   // Videos that were already on screen once go to the back, so every refresh opens with something else.
   const shown = new Set(store.shown);
@@ -151,7 +165,7 @@ function buildFeed() {
   feedStale = false;
 }
 async function download() {
-  const reply = await fetch('feed.json', { cache: 'no-cache' });
+  const reply = await fetch(KIDS ? 'feed-kids.json' : 'feed.json', { cache: 'no-cache' });
   if (!reply.ok) throw new Error('feed');
   all = (await reply.json()).videos;
   fetchedAt = Date.now();
@@ -231,7 +245,7 @@ function card(video) {
   return el('section', { className: 'card' + (store.autoplay ? '' : ' manual') }, picture,
     el('div', { className: 'row' },
       el('button', { className: 'text', onclick: () => openDetails(video) }, el('b', { textContent: video.title }), el('span', { textContent: `${video.creator} · YouTube` })),
-      sound, button('share', ICON.share, 'Share', () => share(video)), save, button('more', ICON.more, 'Video options', () => openMenu(video))));
+      sound, ...(KIDS ? [] : [button('share', ICON.share, 'Share', () => share(video))]), save, button('more', ICON.more, 'Video options', () => openMenu(video))));
 }
 const cardAt = index => pager.querySelectorAll('.card:not(.end)')[index];
 
@@ -455,7 +469,7 @@ function chip(title, on, onclick) {
 function drawChips() {
   if (group && !onIn(group)) group = null;
   const pick = name => () => { group = name; refreshFeed(); };
-  $('chips').replaceChildren(...[null, ...GROUPS.filter(onIn)].map(name => chip(name ? capital(name) : 'For you', name === group, pick(name))));
+  $('chips').replaceChildren(...[null, ...GROUPS.filter(onIn)].map(name => chip(name ? groupTitle(name) : KIDS ? '🌈 All' : 'For you', name === group, pick(name))));
 }
 function drawBars() {
   const watchingNow = pagerVisible() && tab !== 'feed';
@@ -472,7 +486,7 @@ $('back').onclick = goBack;
 $('addTopic').onclick = () => { setTopic(current().topic, true); feedStale = true; drawBars(); };
 function goBack() { leaveCard(); watching[tab] = null; drawTab(); }
 
-const TABS = { feed: 'Feed', explore: 'Explore', saved: 'Saved', settings: 'Settings' };
+const TABS = KIDS ? { feed: 'Watch', explore: 'Explore', saved: 'Favourites', settings: 'Grown-ups' } : { feed: 'Feed', explore: 'Explore', saved: 'Saved', settings: 'Settings' };
 function drawTab() {
   $('tabs').replaceChildren(...Object.entries(TABS).map(([name, title]) => {
     const button = el('button', { innerHTML: ICON[name], onclick: () => openTab(name) }, title);
@@ -492,15 +506,38 @@ function drawTab() {
   } else if (tab === 'saved') drawSavedPage();
   else drawSettings();
 }
-function openTab(name) {
+function openTab(name, allowed = false) {
   if (name === tab) {
     // Tapping the open tab again goes back, or brings a new mix.
     if (watching[tab]) goBack(); else if (tab === 'feed') refreshFeed(); else if (tab === 'explore') newMix();
     return;
   }
+  if (KIDS && name === 'settings' && !allowed) { askGrownUp(() => openTab('settings', true)); return; }
   leaveCard();
   tab = name;
   drawTab();
+}
+// A times table question with a keypad. Easy for a grown-up, hard for a young child.
+function askGrownUp(then, message = 'This part is for grown-ups') {
+  const a = 6 + Math.floor(Math.random() * 4), b = 6 + Math.floor(Math.random() * 4);
+  const answer = el('p', { className: 'answer', textContent: '_ _' });
+  let typed = '';
+  const press = digit => {
+    typed += digit;
+    answer.textContent = typed.padEnd(2, '_').split('').join(' ');
+    if (typed.length < 2) return;
+    sheet.close();
+    if (Number(typed) === a * b) then(); else askGrownUp(then, 'Not quite. Try this one');
+  };
+  const keys = el('div', { className: 'keys' }, ...[1, 2, 3, 4, 5, 6, 7, 8, 9, 0].map(n => el('button', { textContent: n, onclick: () => press(String(n)) })));
+  sheet.replaceChildren(el('p', {}, el('b', { textContent: message })), el('p', { textContent: `What is ${a} × ${b}?` }), answer, keys,
+    el('button', { textContent: 'Cancel', onclick: () => sheet.close() }));
+  sheet.showModal();
+}
+function setKidsMode(on) {
+  saveNow();
+  try { localStorage.setItem('fikragram-mode', on ? 'kids' : 'all'); } catch { openSheet('This browser can’t remember the switch, so kids mode can’t be used here.', null, ['Close', () => {}]); return; }
+  location.reload();
 }
 
 // ---------- Explore: mostly what you normally don't see. Looking around never changes the feed. ----------
@@ -508,7 +545,7 @@ let exploreTopic = null, explored = [], queue = [];
 function drawExploreChips() {
   const pick = topic => () => { exploreTopic = topic; drawExploreChips(); newMix(); };
   const strip = $('exploreChips'), at = strip.scrollLeft;
-  strip.replaceChildren(chip('Surprise me', !exploreTopic, pick(null)), ...Object.entries(TITLES).map(([topic, title]) => chip(title, exploreTopic === topic, pick(topic))));
+  strip.replaceChildren(chip(KIDS ? '🎁 Surprise me' : 'Surprise me', !exploreTopic, pick(null)), ...Object.entries(TITLES).filter(([topic]) => !KIDS || isOn(topic)).map(([topic, title]) => chip(title, exploreTopic === topic, pick(topic))));
   strip.scrollLeft = at;
 }
 function newMix() {
@@ -516,9 +553,9 @@ function newMix() {
   const inTopic = topic => shuffled([...channels].filter(([, t]) => t === topic).map(([id]) => id));
   if (exploreTopic) queue = inTopic(exploreTopic);
   else {
-    const unseen = shuffled([...channels].filter(([id, t]) => isOn(t) && !store.seen.includes(id)).map(([id]) => id));
+    const unseen = KIDS ? [] : shuffled([...channels].filter(([id, t]) => isOn(t) && !store.seen.includes(id)).map(([id]) => id));
     // One channel from each topic in turn, so no topic takes over.
-    const others = shuffled(Object.keys(TITLES).filter(t => !isOn(t))).map(inTopic);
+    const others = shuffled(Object.keys(TITLES).filter(t => isOn(t) === KIDS)).map(inTopic);
     queue = [];
     while (others.some(list => list.length)) {
       for (const list of others) {
@@ -539,7 +576,7 @@ function moreExplore() {
   let found = [];
   while (!found.length && queue.length) {
     const next = queue.splice(0, 16);
-    found = next.flatMap(id => shuffled(all.filter(v => v.channel === id && v.score >= MINIMUM[store.strictness] && !isRemoved(v) && !store.watched.includes(v.id)))
+    found = next.flatMap(id => shuffled(all.filter(v => v.channel === id && passes(v) && !isRemoved(v) && (KIDS || !store.watched.includes(v.id))))
       .slice(0, exploreTopic ? 15 : 5));
   }
   found = order(found, 30);
@@ -600,7 +637,13 @@ function drawSettings() {
     return el('label', {}, title, input);
   };
   const setting = (title, name, then = () => {}) => check(title, store[name], input => { store[name] = input.checked; persist(); then(); });
-  const topics = box(...GROUPS.map(name => {
+  const topics = KIDS ? box(...Object.entries(TITLES).map(([topic, title]) => check(title, isOn(topic), input => {
+    setTopic(topic, input.checked);
+    input.checked = isOn(topic);
+    feedStale = true;
+    explored = [];
+    exploreTopic = null;
+  }))) : box(...GROUPS.map(name => {
     const count = el('span'), draw = () => { count.textContent = `${onIn(name)} of ${Object.keys(TOPICS[name]).length} on`; };
     draw();
     return el('details', {}, el('summary', {}, el('div', {}, el('b', { textContent: capital(name) }), count)),
@@ -620,7 +663,17 @@ function drawSettings() {
     const text = log.join('\n');
     try { await navigator.clipboard.writeText(text); report.textContent = 'Copied'; } catch { openSheet('Test report', text, ['Close', () => {}]); }
   } });
-  page.replaceChildren(el('h1', { textContent: 'Settings' }),
+  const kidsSwitch = [heading('Kids mode'), box(check('Kids mode', KIDS, input => setKidsMode(input.checked)))];
+  if (KIDS) {
+    page.replaceChildren(el('h1', { textContent: 'Grown-ups' }), ...kidsSwitch,
+      foot('Turn this off to go back to your own Fikragram. Your topics and saves are still there.'),
+      heading('Topics for your child'), topics, foot(`${all.length} videos from ${channels} children’s channels. Titles with unsuitable words and obvious adverts are left out, but nobody has watched every video, so look in now and then.`),
+      heading('Playing'), box(setting('Play as I swipe', 'autoplay'), setting('Subtitles (CC)', 'captions', () => { if (ready) applyCaptions(); }), reset),
+      foot('Videos play in YouTube’s player, and its logo can open YouTube. To keep your child in Fikragram, use Guided Access: iPhone Settings → Accessibility → Guided Access.'));
+    return;
+  }
+  page.replaceChildren(el('h1', { textContent: 'Settings' }), ...kidsSwitch,
+    foot('Learning videos made for children, with their own topics and favourites. Leaving kids mode takes a times table question.'),
     heading('Your topics'), topics, foot(`Your feed comes from ${channels} hand-picked YouTube channels. At least one topic stays on.`),
     heading('What counts as useful'), box(el('label', {}, 'Usefulness filter', filter), reset),
     foot('Educational and creative videos score higher; clickbait scores lower. Scores come from the title and description, not from watching the video. “More like this” and “Not for me” change what comes next.'),
@@ -644,6 +697,7 @@ function openSheet(title, text, ...actions) {
 sheet.onclick = e => { if (e.target === sheet && e.clientY < sheet.getBoundingClientRect().top) sheet.close(); };
 const watchURL = video => `https://www.youtube.com/watch?v=${video.id}`;
 function openDetails(video) {
+  if (KIDS) return openSheet(video.title, `${video.creator}\n${TITLES[video.topic]}`, ['Close', () => {}]);
   openSheet(video.title, `${video.creator}\n${TITLES[video.topic]} · Useful ${video.score}${video.text ? `\n\n${video.text}` : ''}`, ['Open on YouTube', watchURL(video)], ['Close', () => {}]);
 }
 function openMenu(video) {
@@ -657,8 +711,8 @@ function openMenu(video) {
       learn(video, -1);
       reorderUpcoming(); persist(); dropRemoved();
     }],
-    ['Hide this creator', () => { store.blocked.push(video.channel); persist(); dropRemoved(); }],
-    ['Open on YouTube', watchURL(video)], ['Cancel', () => {}]);
+    ...(KIDS ? [] : [['Hide this creator', () => { store.blocked.push(video.channel); persist(); dropRemoved(); }],
+      ['Open on YouTube', watchURL(video)]]), ['Cancel', () => {}]);
 }
 // Only videos that are not on the page yet move, so nothing changes under the viewer.
 function reorderUpcoming() {
@@ -673,12 +727,14 @@ async function share(video) {
 let leftAt = 0, wasPlaying = false;
 document.addEventListener('visibilitychange', () => {
   note(document.hidden ? 'left' : 'came back');
+  if (KIDS && document.hidden) { if (sheet.open) sheet.close(); if (tab === 'settings') { tab = 'feed'; drawTab(); } }
   if (document.hidden) { leftAt = Date.now(); wasPlaying = playing && !ourPause && (!scrubber || Date.now() - scrubberAt < 1500); // The phone pauses videos itself just before this.
     pausePlayer(); saveNow(); return; }
   // Every return brings new videos. Only a glance of a few seconds keeps your place.
   if (Date.now() - leftAt > 10000) { if (tab === 'feed') refreshFeed(); else { feedStale = true; if (wasPlaying) start(); } } else if (wasPlaying || !loaded) start();
 });
 
+if (KIDS) document.querySelector('meta[name=theme-color]').content = '#fff4d6';
 drawChips();
 download().then(() => {
   buildFeed();
