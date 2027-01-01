@@ -1,0 +1,73 @@
+SciShowKids|SciShow Kids
+NatGeoKids|Nat Geo Kids
+FreeSchool|Free School
+crashcoursekids|Crash Course Kids
+Peekaboo_Kidz|Peekaboo Kidz Dr Binocs
+TEDEd|TED-Ed
+PBSKIDS|PBS KIDS
+SesameStreet|Sesame Street
+ArtforKidsHub|Art for Kids Hub
+Numberblocks|Numberblocks
+officialalphablocks|Alphablocks
+colourblocks|Colourblocks
+StoryBots|StoryBots
+Blippi|Blippi
+SDZKids|San Diego Zoo Wildlife Explorers kids
+SanDiegoZoo|San Diego Zoo
+bbcearthkids|BBC Earth Kids
+CBeebies|CBeebies
+MysteryScience|Mystery Science Doug
+OperationOuch|Operation Ouch
+HomeschoolPop|Homeschool Pop
+HappyLearningTV|Happy Learning English
+SmileandLearnEnglish|Smile and Learn English
+khanacademykids|Khan Academy Kids
+JackHartmann|Jack Hartmann Kids Music
+CosmicKidsYoga|Cosmic Kids Yoga
+GoNoodle|GoNoodle
+ScratchGarden|Scratch Garden
+KidsLearningTube|Kids Learning Tube
+Octonauts|Octonauts
+WildKratts|Wild Kratts
+RedTedArt|Red Ted Art
+MuffaloPotato|Muffalo Potato
+ScienceMax|Science Max
+LearnBright|Learn Bright
+StorylineOnline|Storyline Online
+msrachel|Ms Rachel
+MisterMaker|Mister Maker
+MaddieMoate|Maddie Moate
+KiwiCo|KiwiCo
+CincinnatiZooTube|Cincinnati Zoo
+DodoKids|Dodo Kids
+mathantics|Math Antics
+MrDeMaio|Mr. DeMaio
+Lingokids|Lingokids
+SteveSpanglerScience|Steve Spangler Science
+MarcoPoloWorldSchool|MarcoPolo World School
+YakkaDee|Yakka Dee
+Generation_Genius|Generation Genius
+Twinkl|Twinkl Kids TV
+KidsWantToKnow|Kids Want to Know
+TheSingingWalrus|The Singing Walrus
+BritannicaKids|Britannica Kids
+NASASpacePlace|NASA Space Place
+ESAKids|ESA Kids Paxi
+ThinkKidsScience|Little Bits science kids
+CrayolaKids|Crayola
+WhatIfKids|Learning Junction
+TheDadLab|TheDadLab
+SuperSimpleDraw|Super Simple Draw
+WoodlandTrustKids|Andy's Amazing Adventures
+DinosaursForKids|Dinosaur facts for kids
+LegoKids|Brick Experiment for kids
+lovevery|Lovevery
+BrainPOP|BrainPOP
+NorthCarolinaZoo|Smithsonian National Zoo
+GeorgiaAquarium|Georgia Aquarium
+OregonZoo|Oregon Zoo
+AdamWaMishmish|Adam Wa Mishmish
+IftahYaSimsim|Iftah Ya Simsim
+MajidKids|Majid Kids TV
+SmileandLearnArabic|Smile and Learn Arabic
+PeekabooKidzArabic|Peekaboo Kidz Arabic
